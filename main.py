@@ -12,6 +12,8 @@ cardValues = {'2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '1
             'J': 10,
             'A': -1}
 
+chips = [10, 20, 50, 100]
+
 class Card:
     def __init__(self, name: str):
         self.value = cardValues[name[1:]]
@@ -97,7 +99,7 @@ class Game:
         self.shoe = Shoe(6)
         self.dealerHand = Hand(cards=[])
         self.playerHand = Hand(cards=[])
-        self.handBet = 100
+        self.handBet = 10
         self.timer = 0
         
         pygame.init()
@@ -125,7 +127,6 @@ class Game:
     def run(self):
         self.clock = pygame.time.Clock()
         self.running = True
-        pic = False
         while self.running:
             dt = min(self.clock.tick(120) / 1000.0, 0.05)
             # print(f"FPS {self.clock.get_fps():.1f}")
@@ -145,7 +146,6 @@ class Game:
             
             if self.status == 'moveToDealer' and self.timer + 1 < time.time():
                 self.ui.chips.moveToDealer()
-                self.status = 'finishAnimation'
             
             if self.status == 'hitAnimation' and self.timer + 0.5 < time.time():
                 newCard = self.shoe.dealCard()
@@ -176,6 +176,8 @@ class Game:
                         self.handleHit()
                     elif event.key == pygame.K_s:
                         self.handleStand()
+                    elif event.key == pygame.K_v:
+                        pygame.image.save(self.ui.screen, f"screenshot.png")
                         
                 if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                     # TODO - review this logic and move it to a separate function, too much indentation
@@ -191,16 +193,16 @@ class Game:
                         self.handleStand()
                         
                     if self.status == 'betting':
+                        if self.ui.chips.chip is None:
+                            self.ui.chips.setChip(self.ui.bettingChips.handChips[chips.index(self.handBet)])
                         for chip in self.ui.bettingChips.handChips:
                             if not chip.rect.collidepoint(event.pos):
                                 continue
                             print(chip, 'clicked')
-                            self.ui.chips.addChip(chip)
+                            self.ui.chips.setChip(chip)
+                            self.handBet = chip.val
             
             self.ui.render(dt=dt)
-            if not pic:
-                pygame.image.save(self.ui.screen, f"screenshot.png")
-                pic = True
         self.quit()
         
     def setWindowSettings(self):
@@ -227,14 +229,14 @@ class Game:
         
     def startRound(self):
         assert self.status == 'waiting'
-        self.playerHand, self.dealerHand = Hand(cards=[]), Hand(cards=[])
-        self.ui.cards.removeCards()
         self.status = 'betting'
         self.ui.chips.moveToHand()
         print('set status to betting')
         
     def setHandBet(self, amount: int):
         assert self.status == 'betting'
+        self.playerHand, self.dealerHand = Hand(cards=[]), Hand(cards=[])
+        self.ui.cards.removeCards()
         if self.balance < self.handBet:
             return
         self.handBet = amount
@@ -388,6 +390,8 @@ class Texts:
     def render(self):
         newTexts = self.texts.copy()
         # TODO - make this system dynamic somehow, similar to the UI.texts
+        if game.status == 'betting':
+            newTexts.append(Texts.Text('PLACE YOUR BET', self.ui.fonts.fontSemiBold, (255, 255, 255), self.ui.width / 2, self.ui.s(210)))  
         if game.status not in {'betting', 'waiting'}:
             playerHandTotal = self.calcTotal(game.ui.cards.playerCards)
             dealerHandTotal = self.calcTotal(game.ui.cards.dealerCards)
@@ -431,17 +435,17 @@ class UI:
         self.hitRect = None
         self.standRect = None
         self.doubleRect = None
-        self.shoe = UI.Shoe((self.s(395), self.s(30)), length=4, ui=self)
+        self.shoe = UI.Shoe((self.s(390), self.s(30)), length=4, ui=self)
         self.cards = UI.Cards(self, [], [])
         
-        self.chips = UI.Chips([], self)
+        self.chips = UI.Chips(handChips=[], ui=self)
         
         chip10 = self.Chip(val=10, position=(self.s(100), self.s(330)), target=(self.s(100), self.s(330)), ui=self)
         chip20 = self.Chip(val=20, position=(self.s(180), self.s(330)), target=(self.s(180), self.s(330)), ui=self)
         chip50 = self.Chip(val=50, position=(self.s(260), self.s(330)), target=(self.s(260), self.s(330)), ui=self)
         chip100 = self.Chip(val=100, position=(self.s(340), self.s(330)), target=(self.s(340), self.s(330)), ui=self)
         
-        self.bettingChips = UI.Chips([chip10, chip20, chip50, chip100], self)
+        self.bettingChips = UI.Chips(handChips=[chip10, chip20, chip50, chip100], ui=self)
         
         self.startButton = UI.Button('start', (self.width / 2 - self.s(40), self.s(432)), ui=self)
         self.startRect = self.startButton.rect
@@ -464,7 +468,7 @@ class UI:
             self.ui = ui
             self.val = val
             self.obj = pygame.image.load(f'assets/sprites/chips/{vals[val]}.png').convert_alpha()
-            self.obj = pygame.transform.smoothscale(self.obj, (ui.s(75), ui.s(75)))
+            self.obj = pygame.transform.smoothscale(self.obj, (ui.s(70), ui.s(70)))
             self.rect = self.obj.get_rect(topleft=self.position)
 
         def update(self, dt):
@@ -475,6 +479,13 @@ class UI:
             self.rect.topleft = self.position
             if self.position == self.target:
                 self.isMoving = False
+                if game.status == 'moveToDealerAnimation':
+                    game.status = 'finishAnimation'
+                    self.ui.chips.chip = None
+                
+                if self == self.ui.chips.animChip:
+                    self.ui.chips.animChip = None
+                    
 
         def setTarget(self, target):
             self.target = pygame.math.Vector2(target)
@@ -489,49 +500,56 @@ class UI:
             self.ui.screen.blit(self.obj, self.rect)
             
     class Chips:
-        def __init__(self, handChips: list, ui):
+        def __init__(self, ui, handChips=[]):
             self.ui = ui
             self.handChips = handChips
-            self.chipPositions = [
-                (self.ui.s(30), self.ui.s(195-i*5.5))
-                for i in range(20)
-            ]
+            self.chip = None
+            self.animChip = None
+            self.chipPosition =  (self.ui.s(30), self.ui.s(195))
         
         def moveToDealer(self):
-            for i, chip in enumerate(self.handChips):
-                chip.speed = 400
-                # chip.setTarget((self.ui.s(30), self.ui.s(95-i*5.5)))
-                # chip.setTarget((self.ui.s(30), self.ui.s(-70-i*5.5)))
-                chip.setTarget((self.ui.s(-80), self.ui.s(195-i*5.5)))
+            if self.chip is None: return
+            self.chip.speed = 400
+            self.chip.setTarget((self.ui.s(580), self.ui.s(195)))
+            game.status = 'moveToDealerAnimation'
                 
         def moveToPlayer(self):
-            for i, chip in enumerate(self.handChips):
-                chip.speed = 400
-                chip.setTarget((self.ui.width / 2 - self.ui.s(30), self.ui.s(305-i*5.5)))
-                
-        
+            if self.chip is None: return
+            self.chip.speed = 400
+            self.chip.setTarget((self.ui.width / 2 - self.ui.s(30), self.ui.s(305)))
+
         def moveToHand(self):
-            for i, chip in enumerate(self.handChips):
-                chip.setPosition(self.chipPositions[i])
-                chip.setTarget(self.chipPositions[i])
+            if self.chip is None: return
+            self.chip.setPosition(self.chipPosition)
+            self.chip.setTarget(self.chipPosition)
         
-        def addChip(self, chip):
-            if len(self.handChips) == 20:
-                return
+        def setChip(self, chip):
+            if self.chip is not None:
+                self.animChip = self.chip
+                self.animChip.setTarget(self.ui.bettingChips.handChips[chips.index(game.handBet)].position)
             newChip = UI.Chip(
                 chip.val,
                 chip.position,
-                target=self.chipPositions[len(self.handChips)],
+                target=self.chipPosition,
                 ui=self.ui
             )
-            self.handChips.append(newChip)
+            self.chip = newChip
 
-        
         def update(self, dt):
-            for chip in self.handChips:
-                chip.update(dt)
-                chip.blit()
-    
+            if self.animChip is not None:
+                self.animChip.update(dt)
+                # self.animChip can be come None during update()
+                if self.animChip is not None: self.animChip.blit()
+            if self.chip is not None:
+                self.chip.update(dt)
+                # analogously
+                if self.chip is not None: self.chip.blit()
+           
+            if self.handChips != []:
+                for chip in self.handChips:
+                    chip.update(dt)
+                    chip.blit()
+            
     class Card:
         def __init__(self, position: tuple, target: tuple, name: str, img: str, ui, hidden=False):
             self.position = pygame.math.Vector2(position)
@@ -635,7 +653,7 @@ class UI:
                 totalLen = self.playerCardsLength()
                 for j, card in enumerate(self.playerCards):
                     if j + 1 > initialLen:
-                        card.setPosition((self.ui.s(395), self.ui.s(10)))
+                        card.setPosition((self.ui.s(390), self.ui.s(10)))
                     card.setTarget(self.playerPositions[totalLen - 1][j])
                 
         def addDealerCards(self, cards: list[str], firstCardHidden=False):
@@ -668,7 +686,7 @@ class UI:
                 if j == 0 and excludeFirstCard:
                     continue
                 if j + 1 > initialLen:
-                    card.setPosition((self.ui.s(395), self.ui.s(10)))
+                    card.setPosition((self.ui.s(390), self.ui.s(10)))
                 card.setTarget(self.dealerPositions[totalLen - 1][j])
             
         def addPlayerCard(self, card: Card):
@@ -752,11 +770,11 @@ class UI:
         if self.game.status in {'waiting'}:
             
             self.statsButton.blit()
-        if self.game.status == 'betting':
-            self.bettingChips.update(dt)
       
         self.texts.render()
         self.cards.update(dt, self.game.dealerHand.cards, self.game.playerHand.cards, self.game.dealerHand.firstCardHidden)
+        if self.game.status == 'betting':
+            self.bettingChips.update(dt)
         self.chips.update(dt)
         
         pygame.display.flip()
