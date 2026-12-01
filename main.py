@@ -95,6 +95,7 @@ class Shoe:
 class Game:
     def __init__(self):
         self.status = 'waiting'
+        self.lastRoundStatus = 'START ROUND'
         self.balance = 1000
         self.shoe = Shoe(6)
         self.dealerHand = Hand(cards=[])
@@ -141,8 +142,7 @@ class Game:
             
             if self.status == 'moveToPlayer' and self.timer + 1 < time.time():
                 self.ui.chips.moveToPlayer()
-                self.addToBalance(2 * self.handBet)
-                self.status = 'finishAnimation'
+
             
             if self.status == 'moveToDealer' and self.timer + 1 < time.time():
                 self.ui.chips.moveToDealer()
@@ -182,25 +182,27 @@ class Game:
                 if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                     # TODO - review this logic and move it to a separate function, too much indentation
                     
-                    if self.status in {'waiting', 'betting'} and self.ui.startRect != None and self.ui.startRect.collidepoint(event.pos):
+                    if self.status in {'waiting'} and self.ui.startRect != None and self.ui.startRect.collidepoint(event.pos):
                         print("Start clicked")
                         self.handleHit()  
+                        continue
                     elif self.status == 'playerTurn' and self.ui.hitRect != None and self.ui.hitRect.collidepoint(event.pos):
                         print("Hit clicked")
                         self.handleHit()
+                        continue
                     elif self.status == 'playerTurn' and self.ui.standRect != None and self.ui.standRect.collidepoint(event.pos):
                         print("Stand clicked")
                         self.handleStand()
+                        continue
                         
                     if self.status == 'betting':
-                        if self.ui.chips.chip is None:
-                            self.ui.chips.setChip(self.ui.bettingChips.handChips[chips.index(self.handBet)])
                         for chip in self.ui.bettingChips.handChips:
                             if not chip.rect.collidepoint(event.pos):
                                 continue
                             print(chip, 'clicked')
                             self.ui.chips.setChip(chip)
                             self.handBet = chip.val
+                            self.handleHit()             
             
             self.ui.render(dt=dt)
         self.quit()
@@ -230,7 +232,8 @@ class Game:
     def startRound(self):
         assert self.status == 'waiting'
         self.status = 'betting'
-        self.ui.chips.moveToHand()
+        # self.ui.chips.moveToHand()
+        self.ui.bettingChips.moveChipsToDeck()
         print('set status to betting')
         
     def setHandBet(self, amount: int):
@@ -243,6 +246,7 @@ class Game:
     
     def confirmBet(self):
         self.playerTurn()
+        self.ui.bettingChips.hideChips()
     
     def playerTurn(self):
         assert self.status == 'betting'
@@ -275,20 +279,21 @@ class Game:
         print(condition)
         match condition:
             case 'blackjack':
-                print(f'Blackjack! +{bet * 3 / 2}, Balance: {game.balance + bet + bet * 3 / 2}')
+                self.lastRoundStatus = f"BLACKJACK! +{bet * 3 / 2}$"
                 self.addToBalance(bet + bet * 3 / 2)
             case 'win':
                 self.status = 'moveToPlayer'
-                print('set status to moveToPlayer')
+                self.lastRoundStatus = f"WIN! +{bet}$"
+                self.addToBalance(2*bet)
                 return
             case 'doubleWin':
-                print(f'Double win +{2 * bet}, Balance: {game.balance + 4*bet}')
+                self.lastRoundStatus = f"DOUBLE WIN! -{2*bet}$"
                 self.addToBalance(4 * bet)
             case 'tie':
-                print(f'Tie! +0, Balance: {game.balance + bet}')
+                self.lastRoundStatus = f"TIE!"
                 self.addToBalance(bet)
             case 'loss':
-                print(f'Loss:( Balance: {game.balance}')
+                self.lastRoundStatus = f"LOSS :(  -{bet}$"
                 self.status = 'moveToDealer'
                 return
         self.status = 'finishAnimation'
@@ -391,7 +396,9 @@ class Texts:
         newTexts = self.texts.copy()
         # TODO - make this system dynamic somehow, similar to the UI.texts
         if game.status == 'betting':
-            newTexts.append(Texts.Text('PLACE YOUR BET', self.ui.fonts.fontSemiBold, (255, 255, 255), self.ui.width / 2, self.ui.s(210)))  
+            newTexts.append(Texts.Text('SELECT YOUR BET', self.ui.fonts.fontSemiBold, (255, 255, 255), self.ui.width / 2, self.ui.s(220)))  
+        if game.status == 'waiting':
+            newTexts.append(Texts.Text(f'{game.lastRoundStatus}', self.ui.fonts.fontSemiBold, (255, 255, 255), self.ui.width / 2, self.ui.s(220)))  
         if game.status not in {'betting', 'waiting'}:
             playerHandTotal = self.calcTotal(game.ui.cards.playerCards)
             dealerHandTotal = self.calcTotal(game.ui.cards.dealerCards)
@@ -440,12 +447,16 @@ class UI:
         
         self.chips = UI.Chips(handChips=[], ui=self)
         
-        chip10 = self.Chip(val=10, position=(self.s(100), self.s(330)), target=(self.s(100), self.s(330)), ui=self)
-        chip20 = self.Chip(val=20, position=(self.s(180), self.s(330)), target=(self.s(180), self.s(330)), ui=self)
-        chip50 = self.Chip(val=50, position=(self.s(260), self.s(330)), target=(self.s(260), self.s(330)), ui=self)
-        chip100 = self.Chip(val=100, position=(self.s(340), self.s(330)), target=(self.s(340), self.s(330)), ui=self)
-        
+        chip10 = self.Chip(val=10, position=(self.s(115), self.s(560)), target=(self.s(115), self.s(560)), ui=self)
+        chip20 = self.Chip(val=20, position=(self.s(185), self.s(560)), target=(self.s(185), self.s(560)), ui=self)
+        chip50 = self.Chip(val=50, position=(self.s(255), self.s(560)), target=(self.s(255), self.s(560)), ui=self)
+        chip100 = self.Chip(val=100, position=(self.s(325), self.s(560)), target=(self.s(325), self.s(560)), ui=self)
+
         self.bettingChips = UI.Chips(handChips=[chip10, chip20, chip50, chip100], ui=self)
+        self.bettingChips.hideChips()
+        
+        for chip in self.bettingChips.handChips:
+            chip.speed = 300
         
         self.startButton = UI.Button('start', (self.width / 2 - self.s(40), self.s(432)), ui=self)
         self.startRect = self.startButton.rect
@@ -482,7 +493,10 @@ class UI:
                 if game.status == 'moveToDealerAnimation':
                     game.status = 'finishAnimation'
                     self.ui.chips.chip = None
-                
+                if game.status == 'moveToPlayerAnimation':
+                    game.status = 'finishAnimation'
+                    self.ui.bettingChips.hideChips()
+                    self.ui.chips.chip = None
                 if self == self.ui.chips.animChip:
                     self.ui.chips.animChip = None
                     
@@ -505,44 +519,55 @@ class UI:
             self.handChips = handChips
             self.chip = None
             self.animChip = None
-            self.chipPosition =  (self.ui.s(30), self.ui.s(195))
+            self.position =  (self.ui.s(30), self.ui.s(195))
+            self.chipPositions = [(self.ui.s(115+i*70), self.ui.s(420)) for i in range(4)]
+            self.chipHiddenPositions = [(self.ui.s(115+i*70), self.ui.s(560)) for i in range(4)]
         
         def moveToDealer(self):
             if self.chip is None: return
             self.chip.speed = 400
-            self.chip.setTarget((self.ui.s(580), self.ui.s(195)))
+            self.chip.setTarget((self.ui.s(-80), self.ui.s(195)))
             game.status = 'moveToDealerAnimation'
                 
         def moveToPlayer(self):
             if self.chip is None: return
             self.chip.speed = 400
-            self.chip.setTarget((self.ui.width / 2 - self.ui.s(30), self.ui.s(305)))
+            self.chip.setTarget(self.ui.bettingChips.chipPositions[chips.index(self.chip.val)])
+                
+            game.status = 'moveToPlayerAnimation'
 
         def moveToHand(self):
             if self.chip is None: return
-            self.chip.setPosition(self.chipPosition)
-            self.chip.setTarget(self.chipPosition)
+            self.chip.setPosition(self.position)
+            self.chip.setTarget(self.position)
         
         def setChip(self, chip):
             if self.chip is not None:
                 self.animChip = self.chip
-                self.animChip.setTarget(self.ui.bettingChips.handChips[chips.index(game.handBet)].position)
+                self.animChip.setTarget(self.ui.bettingChips.chipPositions[chips.index(game.handBet)])
             newChip = UI.Chip(
                 chip.val,
                 chip.position,
-                target=self.chipPosition,
+                target=self.position,
                 ui=self.ui
             )
             self.chip = newChip
+        
+        def moveChipsToDeck(self):
+            for i, chip in enumerate(self.handChips):
+                chip.setTarget(self.chipPositions[i])
+            
+        def hideChips(self):
+            for i, chip in enumerate(self.handChips):
+                chip.setTarget(self.chipHiddenPositions[i])
 
         def update(self, dt):
+            # self.chip can be come None during update()
             if self.animChip is not None:
                 self.animChip.update(dt)
-                # self.animChip can be come None during update()
                 if self.animChip is not None: self.animChip.blit()
             if self.chip is not None:
                 self.chip.update(dt)
-                # analogously
                 if self.chip is not None: self.chip.blit()
            
             if self.handChips != []:
@@ -764,17 +789,18 @@ class UI:
             self.hitButton.blit()
             self.standButton.blit()
         
-        if self.game.status in {'waiting', 'betting'}:
+        if self.game.status in {'waiting'}:
             self.startButton.blit()
         
         if self.game.status in {'waiting'}:
-            
             self.statsButton.blit()
       
         self.texts.render()
         self.cards.update(dt, self.game.dealerHand.cards, self.game.playerHand.cards, self.game.dealerHand.firstCardHidden)
-        if self.game.status == 'betting':
-            self.bettingChips.update(dt)
+        
+        # if self.game.status in {'betting', 'moveToPlayerAnimation'}:
+        self.bettingChips.update(dt)
+        
         self.chips.update(dt)
         
         pygame.display.flip()
