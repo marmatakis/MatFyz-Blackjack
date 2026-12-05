@@ -13,39 +13,51 @@ from scipy.interpolate import make_interp_spline
 from PIL import Image
 
 # Suits, card values and chip amounts in global variables for reference and iteration
-suits = ['H', 'D', 'S', 'C']
-cardValues = {'2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10, 
-            # 'K': 10, 
-            'Q': 10,
-            'J': 10,
-            'A': -1}
+suits = ["H", "D", "S", "C"]
+cardValues = {
+    "2": 2,
+    "3": 3,
+    "4": 4,
+    "5": 5,
+    "6": 6,
+    "7": 7,
+    "8": 8,
+    "9": 9,
+    "10": 10,
+    # 'K': 10,
+    "Q": 10,
+    "J": 10,
+    "A": -1,
+}
 chips = [10, 20, 50, 100]
+
 
 class Card:
     def __init__(self, name: str):
         self.value = cardValues[name[1:]]
         self.name = name
-        
+
     def __repr__(self):
         return self.name
 
+
 class Hand:
-    def __init__(self, cards: list[Card], firstCardHidden = False):
+    def __init__(self, cards: list[Card], firstCardHidden=False):
         self.cards = cards
         self.total = 0
         self.firstCardHidden = firstCardHidden
         self.setTotal()
-    
+
     # Hey, __repr__ function from the lectures is actually
-    # very very useful for debugging
+    # very useful for debugging
     def __repr__(self):
         return " ".join([card.name for card in self.cards])
-        
+
     def addCard(self, card: Card):
         self.cards.append(card)
         self.setTotal()
-    
-    # set the value total of all cards, accounting for aces rule
+
+    # Set the value total of all cards, accounting for aces rule
     def setTotal(self):
         self.total = 0
         aces = 0
@@ -57,63 +69,66 @@ class Hand:
                 self.total += cardVal
             else:
                 aces += 1
-        
+
         for i in range(aces):
             if self.total + 11 < 21:
                 self.total += 11
             else:
                 self.total += 1
-        
+
     def revealCard(self):
         self.firstCardHidden = False
         self.setTotal()
+
 
 class Deck:
     def __init__(self):
         self.cards = []
         self.setDeckCards()
-    
+
     def setDeckCards(self):
         for s in suits:
-            for val in cardValues.keys():
-                self.cards.append(Card(s + val))
-            
+            for key in cardValues:
+                self.cards.append(Card(s + key))
+
+
 class Shoe:
     def __init__(self, deckN: int):
         self.cards = []
         self.cardAmount = 0
         self.setShoeDecks(deckN)
         self.shuffleShoe()
-    
+
     def dealCard(self):
         card = self.cards[0]
         self.cards.pop(0)
         self.cardAmount -= 1
         return card
-        
+
     def setShoeDecks(self, deckN: int):
         for i in range(deckN):
             deck = Deck()
             self.cards += deck.cards
         self.cardAmount = deckN * 13
-    
+
     def shuffleShoe(self):
         random.shuffle(self.cards)
+
 
 # TODO - figure out the proper positioning/order of game, UI, etc
 # it is a bit awkward how UI is at the end and game is at the very top
 class Game:
     def __init__(self):
-        self.status = 'waiting' # influences what can currently be executed
-        self.nextStatus = 'playerTurn' # the status after some animation
-        self.lastRoundStatus = 'START ROUND' # text shown after round has ended
-        self.balance = 1000
-        self.shoe = Shoe(6) # a 6 deck shoe, but can be arbitrary
+        self.status = "waiting"  # influences what can currently be executed
+        self.nextStatus = "playerTurn"  # the status after some animation
+        self.lastRoundStatus = "START ROUND"  # text shown after round has ended
+        self.balance = 1000  # TODO - change this so this loads from json
+        self.shoe = Shoe(6)  # a 6 deck shoe, but can be arbitrary
         self.dealerHand = Hand(cards=[])
         self.playerHand = Hand(cards=[])
         self.handBet = 10
-        self.timer = 0 # for specific delays of X seconds between events
-        
+        self.timer = 0  # for specific delays of X seconds between events
+
         pygame.init()
         self.setWindowSettings()
         self.ui = UI(game=self)
@@ -121,114 +136,129 @@ class Game:
         self.displayedPlayerTotal = 0
         self.displayedDealerTotal = 0
 
+    # This function exists to accomodate pressing "H" on the keyboard
+    # One key press accounts for 3 different actions we have buttons for
     def handleHit(self):
-        if self.status == 'waiting':
+        if self.status == "waiting":
             self.startRound()
-        elif self.status == 'playerTurn':
+        elif self.status == "playerTurn":
             self.hit()
-        elif self.status == 'betting':
+        elif self.status == "betting":
             self.confirmBet()
-           
+
     def handleStand(self):
-        if self.status == 'playerTurn':
+        if self.status == "playerTurn":
             self.stand()
-    
+
     def run(self):
         self.clock = pygame.time.Clock()
         self.running = True
         while self.running:
-            dt = min(self.clock.tick(120) / 1000.0, 0.05)
+            dt = min(
+                self.clock.tick(120) / 1000.0, 0.05
+            )  # Set the clock Dt for animations
             # print(f"FPS {self.clock.get_fps():.1f}")
 
-            
-            if self.status == 'dealAnimation' and self.timer + 1.5 < time.time():
+            if self.status == "dealAnimation" and self.timer + 1.5 < time.time():
                 self.dealerHand.addCard(self.shoe.dealCard())
-                print(f'Dealer cards: {self.dealerHand} total {self.dealerHand.total}')
-                
-                self.status = 'playerTurn'
+                self.status = "playerTurn"
                 self.stand()
-            
-            if self.status == 'moveToPlayer' and self.timer + 1 < time.time():
+
+            if self.status == "moveToPlayer" and self.timer + 1 < time.time():
                 self.ui.chips.moveToPlayer()
 
-            
-            if self.status == 'moveToDealer' and self.timer + 1 < time.time():
+            if self.status == "moveToDealer" and self.timer + 1 < time.time():
                 self.ui.chips.moveToDealer()
-            
-            if self.status == 'hitAnimation' and self.timer + 0.5 < time.time():
+
+            if self.status == "hitAnimation" and self.timer + 0.5 < time.time():
                 newCard = self.shoe.dealCard()
                 self.playerHand.addCard(newCard)
-                print(f'Dealt cards: {self.playerHand} total {self.playerHand.total}')
-                self.status = 'playerTurn'
+                self.status = "playerTurn"
                 if self.playerHand.total > 21:
                     self.checkGameStatus()
-            
-            if self.status == 'finishAnimation' and self.timer + 2 < time.time():
-                self.status = 'waiting'
-                # self.checkGameStatus()
-            
+
+            if self.status == "finishAnimation" and self.timer + 2 < time.time():
+                self.status = "waiting"
+
             # Automatically stand on 21 or more once cards are revealed
-            if self.status == 'playerTurn' and self.ui.texts.calcTotal(self.ui.cards.playerCards) >= 21:
+            if (self.status == "playerTurn"
+                and self.ui.texts.calcTotal(self.ui.cards.playerCards) >= 21):
                 self.stand()
-            
-            if self.ui.texts.calcTotal(self.ui.cards.dealerCards) > 16 and self.status == 'dealerTurn':
+
+            # Check the game status if the dealer won't hit any more, finish the game
+            if (self.ui.texts.calcTotal(self.ui.cards.dealerCards) > 16
+                and self.status == "dealerTurn"):
                 self.checkGameStatus()
-            
+
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     self.running = False
-                
+
                 if event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_h:
-                        print('pressed h')
+                    if event.key == pygame.K_h:  # Do main action on H
                         self.handleHit()
-                    elif event.key == pygame.K_s:
+                    elif event.key == pygame.K_s:  # Stand on S
                         self.handleStand()
-                    elif event.key == pygame.K_v:
-                        pygame.image.save(self.ui.screen, f"screenshot.png")
-                        
+                    elif event.key == pygame.K_v:  # Take a screenshot on V
+                        pygame.image.save(self.ui.screen, 'screenshot.png')
+
                 if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                     # TODO - review this logic and move it to a separate function, too much indentation
-                    
-                    if self.status == 'waiting' and self.ui.statsRect != None and self.ui.statsRect.collidepoint(event.pos):
-                        game.status = 'stats'
-                        game.ui.chart = UI.Chart(json.load(open('stats.json', 'r')), ui=game.ui)
-                    elif self.status == 'stats' and self.ui.backRect != None and self.ui.backRect.collidepoint(event.pos):
-                        game.status = 'waiting' 
-                    
-                    if self.status in {'waiting'} and self.ui.startRect != None and self.ui.startRect.collidepoint(event.pos):
-                        print("Start clicked")
-                        self.handleHit()  
-                        continue
-                    elif self.status == 'playerTurn' and self.ui.hitRect != None and self.ui.hitRect.collidepoint(event.pos):
-                        print("Hit clicked")
+
+                    if (
+                        self.status == "waiting"
+                        and self.ui.statsRect != None
+                        and self.ui.statsRect.collidepoint(event.pos)
+                    ):
+                        game.status = "stats"
+                        game.ui.chart = UI.Chart(
+                            json.load(open("stats.json", "r")), ui=game.ui
+                        )
+                    elif (
+                        self.status == "stats"
+                        and self.ui.backRect != None
+                        and self.ui.backRect.collidepoint(event.pos)
+                    ):
+                        game.status = "waiting"
+
+                    if (self.status in {"waiting"} and self.ui.startRect != None
+                        and self.ui.startRect.collidepoint(event.pos)):
                         self.handleHit()
                         continue
-                    elif self.status == 'playerTurn' and self.ui.standRect != None and self.ui.standRect.collidepoint(event.pos):
-                        print("Stand clicked")
+                    elif (
+                        self.status == "playerTurn"
+                        and self.ui.hitRect != None
+                        and self.ui.hitRect.collidepoint(event.pos)
+                    ):
+                        self.handleHit()
+                        continue
+                    elif (
+                        self.status == "playerTurn"
+                        and self.ui.standRect != None
+                        and self.ui.standRect.collidepoint(event.pos)
+                    ):
                         self.handleStand()
                         continue
-                    
 
-                    if self.status == 'betting':
+                    if self.status == "betting":
                         # go through each chip and check if its clicked
                         for chip in self.ui.bettingChips.handChips:
                             if not chip.rect.collidepoint(event.pos):
                                 continue
                             self.ui.chips.setChip(chip)
                             self.handBet = chip.val
-                            self.handleHit()             
-            
+                            self.handleHit()
+
             self.ui.render(dt=dt)
         self.quit()
-    
-    # basic window settings and dpi scaling so window is about same size on any display
+
+    # Basic window settings and dpi scaling so window is about same size on any display
     def setWindowSettings(self):
-        pygame.display.set_caption('MatFyz Blackjack')
-        pygame.display.set_icon(pygame.image.load('assets/sprites/chips/red.png'))
-        
-        if sys.platform == 'win32':
-            myappid = 'marmatakis.matfyzblackjack.0.0'
+        pygame.display.set_caption("MatFyz Blackjack")
+        pygame.display.set_icon(pygame.image.load("assets/sprites/chips/red.png"))
+
+        if sys.platform == "win32":
+            myappid = "marmatakis.matfyzblackjack.0.0"
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(myappid)
 
             try:
@@ -238,172 +268,166 @@ class Game:
             except AttributeError:
                 pass
         return 1.0
-    
+
     def quit(self):
         pygame.quit()
-    
+
     def addToBalance(self, amount: int):
         self.balance += amount
-    
+
     # start the betting
     def startRound(self):
-        assert self.status == 'waiting'
-        self.status = 'betting'
-        self.ui.bettingChips.moveToDeck('betting')
-    
+        assert self.status == "waiting"
+        self.status = "betting"
+        self.ui.bettingChips.moveToDeck("betting")
+
     # set hand bet and clear cards if there are any
     # TODO - make this with a disgard animation
     def setHandBet(self, amount: int):
-        assert self.status == 'betting'
+        assert self.status == "betting"
         self.playerHand, self.dealerHand = Hand(cards=[]), Hand(cards=[])
         self.ui.cards.removeCards()
         if self.balance < self.handBet:
             return
         self.handBet = amount
-    
+
     # confirms the bet
     def confirmBet(self):
         self.playerTurn()
-        self.ui.bettingChips.hideChips('playerTurn')
-    
+        self.ui.bettingChips.hideChips("playerTurn")
+
     def playerTurn(self):
-        assert self.status == 'betting'
+        assert self.status == "betting"
         self.balance -= self.handBet
-        self.dealerHand = Hand([self.shoe.dealCard(), self.shoe.dealCard()], firstCardHidden=True)
-        self.status = 'playerTurn'
+        self.dealerHand = Hand(
+            [self.shoe.dealCard(), self.shoe.dealCard()], firstCardHidden=True
+        )
+        self.status = "playerTurn"
         self.playerHand = Hand([self.shoe.dealCard(), self.shoe.dealCard()])
-    
+
     def hit(self):
-        assert self.status == 'playerTurn'
-        self.status = 'hitAnimation'
+        assert self.status == "playerTurn"
+        self.status = "hitAnimation"
         self.timer = time.time()
-            
+
     def stand(self):
-        assert self.status == 'playerTurn'
-        self.status = 'dealerTurn'
+        assert self.status == "playerTurn"
+        self.status = "dealerTurn"
         if self.dealerHand.firstCardHidden:
             self.dealerHand.revealCard()
-  
+
         # implementation of house/dealer rules - stand on 17+, hit on <16
         if self.dealerHand.total <= 16:
-            self.status = 'dealAnimation'
+            self.status = "dealAnimation"
             self.timer = time.time()
         else:
             self.checkGameStatus()
-    
+
     def recordBalance(self):
         stats = []
-        with open('stats.json', 'r') as r:
+        with open("stats.json", "r") as r:
             stats = json.load(r)
         stats.append(self.balance)
-        
-        with open('stats.json', 'w') as w:
+
+        with open("stats.json", "w") as w:
             json.dump(stats, w)
-        print('recorded balances')
-    
+
     def payoutWinnings(self, bet: int, condition: str):
-        self.status = 'payout'
+        self.status = "payout"
         # TODO - remove print statements everywhere here and display everything in the interface
-        print(condition)
         match condition:
-            case 'blackjack':
+            case "blackjack":
                 self.lastRoundStatus = f"BLACKJACK! +{bet * 3 / 2}$"
                 self.addToBalance(bet + bet * 3 / 2)
-            case 'win':
-                self.status = 'moveToPlayer'
+            case "win":
+                self.status = "moveToPlayer"
                 self.lastRoundStatus = f"WIN! +{bet}$"
-                self.addToBalance(2*bet)
+                self.addToBalance(2 * bet)
                 self.recordBalance()
                 return
-            case 'doubleWin':
-                self.lastRoundStatus = f"DOUBLE WIN! -{2*bet}$"
+            case "doubleWin":
+                self.lastRoundStatus = f"DOUBLE WIN! -{2 * bet}$"
                 self.addToBalance(4 * bet)
-            case 'tie':
-                self.lastRoundStatus = f"TIE!"
+            case "tie":
+                self.lastRoundStatus = 'TIE!'
                 self.addToBalance(bet)
-            case 'loss':
+            case "loss":
                 self.lastRoundStatus = f"LOSS :(  -{bet}$"
-                self.status = 'moveToDealer'
+                self.status = "moveToDealer"
                 self.recordBalance()
                 return
         self.recordBalance()
-        self.status = 'finishAnimation'
-    
+        self.status = "finishAnimation"
 
     def finishRound(self, condition: str):
         # TODO - timeout doesn't work here for some reason :(
         self.payoutWinnings(self.handBet, condition)
         self.timer = time.time()
-        
-        
-    
+
     def checkGameStatus(self):
         playerTotal = self.ui.texts.calcTotal(self.ui.cards.playerCards)
         dealerTotal = self.ui.texts.calcTotal(self.ui.cards.dealerCards)
-        
+
         if playerTotal == 0:
             return True
         # currently this causes a bug where the game just stops doing anything
         if playerTotal != self.playerHand.total or dealerTotal != self.dealerHand.total:
-            print(playerTotal, self.playerHand.total, dealerTotal, self.dealerHand.total)
             return True
-        
-        if dealerTotal != 0:
-            print(f'player {playerTotal} dealer {dealerTotal}')
-        
+
         # TODO - this logic is yandere dev type, definitely needs a rewrite
         if playerTotal == 21 and dealerTotal != 21 and len(self.playerHand.cards) == 2:
-            self.finishRound('blackjack')
+            self.finishRound("blackjack")
             return False
         if playerTotal == dealerTotal:
-            self.finishRound('tie')
+            self.finishRound("tie")
             return False
         if playerTotal > 21:
-            self.finishRound('loss')
+            self.finishRound("loss")
             return False
         if dealerTotal > 21:
-            self.finishRound('win')
+            self.finishRound("win")
             return False
         if dealerTotal == 0:
             return True
         if playerTotal > dealerTotal:
-            self.finishRound('win')
+            self.finishRound("win")
             return False
         if dealerTotal > playerTotal:
-            self.finishRound('loss')
+            self.finishRound("loss")
             return False
 
 
 class Texts:
     class Fonts:
         def __init__(self, ui):
-            self.fontRegular = pygame.font.Font('assets/fonts/Unbounded-Regular.ttf', ui.s(16))
-            self.fontSemiBold = pygame.font.Font('assets/fonts/Unbounded-SemiBold.ttf', ui.s(23))
-            self.fontBold = pygame.font.Font('assets/fonts/Unbounded-Bold.ttf', ui.s(28))
+            self.fontRegular = pygame.font.Font("assets/fonts/Unbounded-Regular.ttf", ui.s(16))
+            self.fontSemiBold = pygame.font.Font("assets/fonts/Unbounded-SemiBold.ttf", ui.s(23))
+            self.fontBold = pygame.font.Font("assets/fonts/Unbounded-Bold.ttf", ui.s(28))
+
     class Text:
-        def __init__(self, text: str, font : pygame.font.Font, color: tuple, centerx: int, top: int):
+        def __init__(
+            self,
+            text: str,
+            font: pygame.font.Font,
+            color: tuple,
+            centerx: int,
+            top: int,
+        ):
             self.text = text
             self.color = color
             self.centerx = centerx
             self.top = top
-            self.textObj = font.render(
-                text,
-                True,
-                color
-            )
-            self.textSurface = self.textObj.get_rect(
-                centerx = centerx,
-                top = top
-            )
-    
+            self.textObj = font.render(text, True, color)
+            self.textSurface = self.textObj.get_rect(centerx=centerx, top=top)
+
     def __init__(self, texts: list[Text], screen, ui):
         self.texts = texts
         self.screen = screen
         self.ui = ui
-        
+
     def addText(self, text: Text):
         self.texts.append(text)
-    
+
     def calcTotal(self, cards):
         total = 0
         aces = 0
@@ -415,7 +439,7 @@ class Texts:
                 total += cardVal
             else:
                 aces += 1
-        
+
         for i in range(aces):
             if total + 11 < 21:
                 total += 11
@@ -425,98 +449,189 @@ class Texts:
 
     def render(self):
         newTexts = self.texts.copy()
-        
+
         # this is a mess, but what can we do about it?
-        if game.status == 'stats':
-            newTexts.append(Texts.Text('STATS', self.ui.fonts.fontSemiBold, (255, 255, 255), self.ui.width / 2 +self.ui.s(32), self.ui.s(58)))  
-        
-        if game.status == 'betting' or (game.status == 'bettingChipsAnimation' and game.nextStatus == 'betting'):
-            newTexts.append(Texts.Text('SELECT YOUR BET', self.ui.fonts.fontSemiBold, (255, 255, 255), self.ui.width / 2, self.ui.s(220)))  
-        if game.status !='stats' and (game.status in {'moveToDealerAnimation', 'waiting', 'finishAnimation', 'moveToPlayerAnimation'} or game.nextStatus in {'moveToPlayerAnimation', 'finishAnimation'}):
-            newTexts.append(Texts.Text(f'{game.lastRoundStatus}', self.ui.fonts.fontSemiBold, (255, 255, 255), self.ui.width / 2, self.ui.s(220)))  
-        if game.status not in {'stats', 'betting', 'waiting', 'bettingChipsAnimation', 'moveToDealerAnimation', 'moveToPlayerAnimation', 'finishAnimation'} and game.nextStatus not in {'moveToPlayerAnimation'}:
+        if game.status == "stats":
+            newTexts.append(Texts.Text(
+                "STATS",
+                self.ui.fonts.fontSemiBold,
+                (255, 255, 255),
+                self.ui.width / 2 + self.ui.s(32),
+                self.ui.s(58),
+            ))
+
+        if game.status == "betting" or (game.status == "bettingChipsAnimation" and game.nextStatus == "betting"):
+            newTexts.append(Texts.Text(
+                "SELECT YOUR BET",
+                self.ui.fonts.fontSemiBold,
+                (255, 255, 255),
+                self.ui.width / 2,
+                self.ui.s(220),
+            ))
+        if game.status != "stats" and (
+            game.status
+            in {"moveToDealerAnimation", "waiting",
+                "finishAnimation", "moveToPlayerAnimation"}
+            or game.nextStatus in {"moveToPlayerAnimation", "finishAnimation"}
+        ):
+            newTexts.append(
+                Texts.Text(
+                    f"{game.lastRoundStatus}",
+                    self.ui.fonts.fontSemiBold,
+                    (255, 255, 255),
+                    self.ui.width / 2,
+                    self.ui.s(220),
+                )
+            )
+
+        if game.status not in {"stats", "betting", "waiting",
+            "bettingChipsAnimation", "moveToDealerAnimation",
+            "moveToPlayerAnimation","finishAnimation",
+        } and game.nextStatus not in {"moveToPlayerAnimation"}:
             playerHandTotal = self.calcTotal(game.ui.cards.playerCards)
             dealerHandTotal = self.calcTotal(game.ui.cards.dealerCards)
             game.displayedPlayerTotal = playerHandTotal
             game.displayedDealerTotal = dealerHandTotal
-            newTexts.append(Texts.Text(str(playerHandTotal), self.ui.fonts.fontBold, (255, 255, 255), self.ui.width / 2 + self.ui.s(23), self.ui.s(242)))
-            newTexts.append(Texts.Text(str(dealerHandTotal), self.ui.fonts.fontBold, (255, 255, 255), self.ui.width / 2 + self.ui.s(43), self.ui.s(35)))
-            newTexts.append( Texts.Text('DEALER', self.ui.fonts.fontRegular, (255, 255, 255), self.ui.width / 2 - self.ui.s(27), self.ui.s(39)))
-            newTexts.append(Texts.Text('YOU', self.ui.fonts.fontRegular, (255, 255, 255), self.ui.width / 2 - self.ui.s(27), self.ui.s(245)))
+            newTexts.append(Texts.Text(
+                str(playerHandTotal),
+                self.ui.fonts.fontBold,
+                (255, 255, 255),
+                self.ui.width / 2 + self.ui.s(23),
+                self.ui.s(242),
+            ))
+            newTexts.append(Texts.Text(
+                str(dealerHandTotal),
+                self.ui.fonts.fontBold,
+                (255, 255, 255),
+                self.ui.width / 2 + self.ui.s(43),
+                self.ui.s(35),
+            ))
+            newTexts.append(Texts.Text(
+                "DEALER",
+                self.ui.fonts.fontRegular,
+                (255, 255, 255),
+                self.ui.width / 2 - self.ui.s(27),
+                self.ui.s(39),
+            ))
+            newTexts.append(Texts.Text(
+                "YOU",
+                self.ui.fonts.fontRegular,
+                (255, 255, 255),
+                self.ui.width / 2 - self.ui.s(27),
+                self.ui.s(245),
+            ))
 
-        newTexts.append(Texts.Text(f'{game.balance}$', self.ui.fonts.fontSemiBold, (237, 218, 53), self.ui.s(60), self.ui.s(460)))  
-            
+        newTexts.append(Texts.Text(
+            f"{game.balance}$",
+            self.ui.fonts.fontSemiBold,
+            (237, 218, 53),
+            self.ui.s(60),
+            self.ui.s(460),
+        ))
+
         for text in newTexts:
             self.screen.blit(text.textObj, text.textSurface)
 
 
 class UI:
     def __init__(self, game):
-        if sys.platform == 'win32':
+        if sys.platform == "win32":
             try:
                 self.scale = ctypes.windll.user32.GetDpiForSystem() / 96.0
             except AttributeError:
                 self.scale = 1.0
         else:
             self.scale = 1.0
-            
+
         self.game = game
         self.base_width, self.base_height = 500, 500
-        self.width = int(round(self.base_width * self.scale))
-        self.height = int(round(self.base_height * self.scale))
+        self.width = round(self.base_width * self.scale)
+        self.height = round(self.base_height * self.scale)
         self.screen = pygame.display.set_mode((self.width, self.height))
-        self.background = pygame.image.load('assets/sprites/table.jpg').convert()
-        self.background = pygame.transform.smoothscale(self.background, (self.width, self.height))
+        self.background = pygame.image.load("assets/sprites/table.png").convert()
+        self.background = pygame.transform.smoothscale(
+            self.background, (self.width, self.height)
+        )
         self.fonts = Texts.Fonts(self)
         # TODO - implement same system for Sprites, not only Texts
-        self.texts = Texts(
-            [], 
-            screen = self.screen,
-            ui = self
-        )
+        self.texts = Texts([], screen=self.screen, ui=self)
         self.hitRect = None
         self.standRect = None
         self.doubleRect = None
         self.shoe = UI.Shoe((self.s(390), self.s(30)), length=4, ui=self)
         self.cards = UI.Cards(self, [], [])
-        
-        self.chips = UI.Chips(handChips=[], ui=self)
-        
-        chip10 = self.Chip(val=10, position=(self.s(115), self.s(560)), target=(self.s(115), self.s(560)), ui=self)
-        chip20 = self.Chip(val=20, position=(self.s(185), self.s(560)), target=(self.s(185), self.s(560)), ui=self)
-        chip50 = self.Chip(val=50, position=(self.s(255), self.s(560)), target=(self.s(255), self.s(560)), ui=self)
-        chip100 = self.Chip(val=100, position=(self.s(325), self.s(560)), target=(self.s(325), self.s(560)), ui=self)
 
-        self.bettingChips = UI.Chips(handChips=[chip10, chip20, chip50, chip100], ui=self)
-        
+        self.chips = UI.Chips(handChips=[], ui=self)
+
+        chip10 = self.Chip(
+            val=10,
+            position=(self.s(115), self.s(560)),
+            target=(self.s(115), self.s(560)),
+            ui=self,
+        )
+        chip20 = self.Chip(
+            val=20,
+            position=(self.s(185), self.s(560)),
+            target=(self.s(185), self.s(560)),
+            ui=self,
+        )
+        chip50 = self.Chip(
+            val=50,
+            position=(self.s(255), self.s(560)),
+            target=(self.s(255), self.s(560)),
+            ui=self,
+        )
+        chip100 = self.Chip(
+            val=100,
+            position=(self.s(325), self.s(560)),
+            target=(self.s(325), self.s(560)),
+            ui=self,
+        )
+
+        self.bettingChips = UI.Chips(
+            handChips=[chip10, chip20, chip50, chip100], ui=self
+        )
+
         for chip in self.bettingChips.handChips:
             chip.speed = 300
-        
-        self.startButton = UI.Button('start', (self.width / 2 - self.s(40), self.s(432)), ui=self)
+
+        self.startButton = UI.Button(
+            "start", (self.width / 2 - self.s(40), self.s(432)), ui=self
+        )
         self.startRect = self.startButton.rect
-        
-        self.statsButton = UI.Button('stats', (self.s(390), self.s(432)), ui=self)
+
+        self.statsButton = UI.Button("stats", (self.s(390), self.s(432)), ui=self)
         self.statsRect = self.statsButton.rect
-        self.backButton = UI.Button('back', (self.s(390), self.s(432)), ui=self)
+        self.backButton = UI.Button("back", (self.s(390), self.s(432)), ui=self)
         self.backRect = self.backButton.rect
-        self.statsIcon = pygame.image.load(f'assets/sprites/stats.png').convert_alpha()
-        self.statsIcon= pygame.transform.smoothscale(self.statsIcon, (self.s(35), self.s(35)))
-        self.statsIconRect = self.statsIcon.get_rect(topleft=(self.width/2 -self.s(57), 65))
-        
-        self.standButton = UI.Button('stand', (self.width / 2 - self.s(97), self.s(432)), ui=self)
+        self.statsIcon = pygame.image.load('assets/sprites/stats.png').convert_alpha()
+        self.statsIcon = pygame.transform.smoothscale(
+            self.statsIcon, (self.s(35), self.s(35))
+        )
+        self.statsIconRect = self.statsIcon.get_rect(
+            topleft=(self.width / 2 - self.s(57), 65)
+        )
+
+        self.standButton = UI.Button(
+            "stand", (self.width / 2 - self.s(97), self.s(432)), ui=self
+        )
         self.standRect = self.standButton.rect
-        self.hitButton = UI.Button('hit', (self.width / 2 + self.s(10), self.s(432)), ui=self)
+        self.hitButton = UI.Button(
+            "hit", (self.width / 2 + self.s(10), self.s(432)), ui=self
+        )
         self.hitRect = self.hitButton.rect
-        
+
         self.chart = UI.Chart([1000, 900, 950, 750, 850, 300], ui=self)
-        
+
     class Chart:
         def __init__(self, balances: list, ui):
             self.ui = ui
-            
+
             matplotlib.use("Agg")
-            unbounded = font_manager.FontProperties(fname="assets/fonts/Unbounded-Medium.ttf", size=14)
-            
+            unbounded = font_manager.FontProperties(
+                fname="assets/fonts/Unbounded-Medium.ttf", size=14
+            )
+
             fig, axis = plt.subplots(figsize=(5.5, 4), dpi=100)
             fig.patch.set_alpha(0.0)
             axis.patch.set_alpha(0.0)
@@ -532,20 +647,21 @@ class UI:
                 xPlot, yPlot = x, y
 
             axis.plot(
-                xPlot, yPlot,
-                color='#3aa7ca',
+                xPlot,
+                yPlot,
+                color="#3aa7ca",
                 linewidth=3.5,
-                solid_capstyle='round',
-                solid_joinstyle='round'
+                solid_capstyle="round",
+                solid_joinstyle="round",
             )
-            
+
             yBottom = min(yPlot) - (max(yPlot) - min(yPlot)) * 0.1
-            axis.fill_between(xPlot, yPlot, yBottom, color='#3aa7ca', alpha=0.3)
+            axis.fill_between(xPlot, yPlot, yBottom, color="#3aa7ca", alpha=0.3)
             axis.set_ylim(bottom=yBottom)
 
             for spine in axis.spines.values():
                 spine.set_visible(False)
-            axis.tick_params(colors='white', length=0)
+            axis.tick_params(colors="white", length=0)
 
             for label in axis.get_xticklabels() + axis.get_yticklabels():
                 label.set_fontproperties(unbounded)
@@ -557,14 +673,16 @@ class UI:
             size = canvas.get_width_height()
 
             plt.close(fig)
-            self.surface = pygame.image.frombuffer(rawData, size, "RGBA").convert_alpha()
-        
+            self.surface = pygame.image.frombuffer(
+                rawData, size, "RGBA"
+            ).convert_alpha()
+
         def blit(self):
             self.ui.screen.blit(self.surface, (self.ui.s(35), self.ui.s(100)))
-    
+
     class Chip:
         def __init__(self, val: int, position: tuple, target: tuple, ui):
-            vals = {10: 'green', 20: 'blue', 50: 'yellow', 100: 'red'}
+            vals = {10: "green", 20: "blue", 50: "yellow", 100: "red"}
             self.position = pygame.math.Vector2(position)
             self.target = pygame.math.Vector2(target)
 
@@ -573,7 +691,9 @@ class UI:
 
             self.ui = ui
             self.val = val
-            self.obj = pygame.image.load(f'assets/sprites/chips/{vals[val]}.png').convert_alpha()
+            self.obj = pygame.image.load(
+                f"assets/sprites/chips/{vals[val]}.png"
+            ).convert_alpha()
             self.obj = pygame.transform.smoothscale(self.obj, (ui.s(70), ui.s(70)))
             self.rect = self.obj.get_rect(topleft=self.position)
 
@@ -585,17 +705,16 @@ class UI:
             self.rect.topleft = self.position
             if self.position == self.target:
                 self.isMoving = False
-                if game.status == 'moveToDealerAnimation':
-                    game.status = 'finishAnimation'
+                if game.status == "moveToDealerAnimation":
+                    game.status = "finishAnimation"
                     self.ui.chips.chip = None
-                if game.status == 'moveToPlayerAnimation' and self not in self.ui.bettingChips.handChips:
-                    game.status = 'finishAnimation'
-                    self.ui.bettingChips.hideChips('finishAnimation')
+                if (game.status == "moveToPlayerAnimation" and self not in self.ui.bettingChips.handChips):
+                    game.status = "finishAnimation"
+                    self.ui.bettingChips.hideChips("finishAnimation")
                     self.ui.chips.chip = None
-                    
-                if game.status == 'bettingChipsAnimation' and self in self.ui.bettingChips.handChips:
+
+                if (game.status == "bettingChipsAnimation" and self in self.ui.bettingChips.handChips):
                     game.status = game.nextStatus
-                    pass
                 if self == self.ui.chips.animChip:
                     self.ui.chips.animChip = None
 
@@ -610,126 +729,143 @@ class UI:
 
         def blit(self):
             self.ui.screen.blit(self.obj, self.rect)
-            
+
     class Chips:
         def __init__(self, ui, handChips=[]):
             self.ui = ui
             self.handChips = handChips
             self.chip = None
             self.animChip = None
-            self.position =  (self.ui.s(30), self.ui.s(195))
-            self.chipPositions = [(self.ui.s(115+i*70), self.ui.s(420)) for i in range(4)]
-            self.chipHiddenPositions = [(self.ui.s(115+i*70), self.ui.s(560)) for i in range(4)]
-        
+            self.position = (self.ui.s(37), self.ui.s(195))
+            self.chipPositions = [
+                (self.ui.s(115 + i * 70), self.ui.s(420)) for i in range(4)
+            ]
+            self.chipHiddenPositions = [
+                (self.ui.s(115 + i * 70), self.ui.s(560)) for i in range(4)
+            ]
+
         def moveToDealer(self):
-            if self.chip is None: return
+            if self.chip is None:
+                return
             self.chip.speed = 400
             self.chip.setTarget((self.ui.s(-80), self.ui.s(195)))
-            game.status = 'moveToDealerAnimation'
-                
+            game.status = "moveToDealerAnimation"
+
         def moveToPlayer(self):
-            if self.chip is None: return
+            if self.chip is None:
+                return
             self.chip.speed = 400
-            self.chip.setTarget(self.ui.bettingChips.chipPositions[chips.index(self.chip.val)])
-            self.ui.bettingChips.moveToDeck('moveToPlayerAnimation')
+            self.chip.setTarget(
+                self.ui.bettingChips.chipPositions[chips.index(self.chip.val)]
+            )
+            self.ui.bettingChips.moveToDeck("moveToPlayerAnimation")
             # game.status = 'moveToPlayerAnimation'
 
         def moveToHand(self):
-            if self.chip is None: return
+            if self.chip is None:
+                return
             self.chip.setPosition(self.position)
             self.chip.setTarget(self.position)
-        
+
         def setChip(self, chip):
             if self.chip is not None:
                 self.animChip = self.chip
-                self.animChip.setTarget(self.ui.bettingChips.chipPositions[chips.index(game.handBet)])
-            newChip = UI.Chip(
-                chip.val,
-                chip.position,
-                target=self.position,
-                ui=self.ui
-            )
+                self.animChip.setTarget(
+                    self.ui.bettingChips.chipPositions[chips.index(game.handBet)]
+                )
+            newChip = UI.Chip(chip.val, chip.position, target=self.position, ui=self.ui)
             self.chip = newChip
-        
+
         def moveToDeck(self, status):
-            self.ui.game.status = 'bettingChipsAnimation'
+            self.ui.game.status = "bettingChipsAnimation"
             self.ui.game.nextStatus = status
             for i, chip in enumerate(self.handChips):
                 chip.setTarget(self.chipPositions[i])
-            
+
         def hideChips(self, status):
-            self.ui.game.status = 'bettingChipsAnimation'
+            self.ui.game.status = "bettingChipsAnimation"
             self.ui.game.nextStatus = status
             for i, chip in enumerate(self.handChips):
                 chip.setTarget(self.chipHiddenPositions[i])
 
         def update(self, dt):
-            # self.chip can be come None during update()
+            # self.chip can become None during update(), so we check for it
             if self.animChip is not None:
                 self.animChip.update(dt)
-                if self.animChip is not None: self.animChip.blit()
+                if self.animChip is not None:
+                    self.animChip.blit()
             if self.chip is not None:
                 self.chip.update(dt)
-                if self.chip is not None: self.chip.blit()
-           
+                if self.chip is not None:
+                    self.chip.blit()
+
             if self.handChips != []:
                 for chip in self.handChips:
                     chip.update(dt)
                     chip.blit()
-            
+
     class Card:
-        def __init__(self, position: tuple, target: tuple, name: str, img: str, ui, hidden=False):
+        def __init__(
+            self, position: tuple, target: tuple, name: str, img: str, ui, hidden=False
+        ):
             self.position = pygame.math.Vector2(position)
             self.target = pygame.math.Vector2(target)
             self.isMoving = self.position != self.target
             self.speed = 700
-            
-            self.obj = pygame.image.load(f'assets/sprites/cards/{img}.png').convert_alpha()
+
+            self.obj = pygame.image.load(
+                f"assets/sprites/cards/{img}.png"
+            ).convert_alpha()
             self.obj = pygame.transform.smoothscale(self.obj, (ui.s(90), ui.s(120)))
             self.img = img
             self.hidden = hidden
             self.dealerCard = False
             self.ui = ui
             self.name = name
-        
+
         def update(self, dt):
-            # print('update called')
             if not self.isMoving:
                 return
             self.position = self.position.move_towards(self.target, self.speed * dt)
             if self.position == self.target:
-                if game.status == 'dealerCardAnimation':
+                if game.status == "dealerCardAnimation":
                     self.setImg(self.name)
                     self.dealerCard = False
-                    game.status = 'dealerCardAnimation2'
+                    game.status = "dealerCardAnimation2"
                     self.setTarget(self.ui.cards.dealerPositions[1][0])
                     return
-                if game.status == 'dealerCardAnimation2':
-                    game.status = 'playerTurn'
+                if game.status == "dealerCardAnimation2":
+                    game.status = "playerTurn"
                     game.stand()
                 if self.hidden and not self.dealerCard:
                     self.setImg(self.name)
                     self.hidden = False
                     self.speed = 200
                 self.isMoving = False
-        
+
         def setImg(self, name):
-            self.obj = pygame.image.load(f'assets/sprites/cards/{name}.png').convert_alpha()
-            self.obj = pygame.transform.smoothscale(self.obj, (self.ui.s(90), self.ui.s(120)))
-        
+            self.obj = pygame.image.load(
+                f"assets/sprites/cards/{name}.png"
+            ).convert_alpha()
+            self.obj = pygame.transform.smoothscale(
+                self.obj, (self.ui.s(90), self.ui.s(120))
+            )
+
         def setTarget(self, target):
             self.target = pygame.math.Vector2(target)
             self.isMoving = self.position != self.target
-                
+
         def setPosition(self, position):
             self.position = pygame.math.Vector2(position)
             self.isMoving = self.position != self.target
-            
+
         def blit(self):
             self.ui.screen.blit(self.obj, self.position)
-            
+
     class Cards:
-        def __init__(self, ui, playerCards: list[Card] = [], dealerCards: list[Card] = []):
+        def __init__(
+            self, ui, playerCards: list[Card] = [], dealerCards: list[Card] = []
+        ):
             self.playerCards = []
             self.dealerCards = []
             self.playerCardNames = []
@@ -737,62 +873,97 @@ class UI:
             self.dealerCardHidden = True
             self.ui = ui
 
+            # Calculations of card positions that slowly move to the left to compensate for horizontal space
+            # We could also do this on the spot, but the memory needed is not much, so we do it here
+            # With a list comprehension :)
             self.playerPositions = [
-                [(self.ui.width / 2 + self.ui.s(40 * i) - self.ui.s(22 * x) - self.ui.s(40), self.ui.s(275))
-                for i in range(8)]
+                [
+                    (
+                        self.ui.width / 2
+                        + self.ui.s(40 * i)
+                        - self.ui.s(22 * x)
+                        - self.ui.s(40),
+                        self.ui.s(275),
+                    )
+                    for i in range(8)
+                ]
                 for x in range(8)
             ]
             self.dealerPositions = [
-                [(self.ui.width / 2 + self.ui.s(40 * i) - self.ui.s(22 * x) - self.ui.s(40), self.ui.s(70))
-                for i in range(8)]
+                [
+                    (
+                        self.ui.width / 2
+                        + self.ui.s(40 * i)
+                        - self.ui.s(22 * x)
+                        - self.ui.s(40),
+                        self.ui.s(70),
+                    )
+                    for i in range(8)
+                ]
                 for x in range(8)
             ]
-        
+
+        # Update both dealer and player cards to actual cards and render them on screen
         def update(self, dt, dealerCards, playerCards, dealerCardHidden):
             dealerCards = dealerCards.copy()
             if playerCards != self.playerCardNames:
-                if len(playerCards) <= len(self.playerCardNames) and self.playerCardNames[:len(playerCards)] != playerCards:
+                if (
+                    len(playerCards) <= len(self.playerCardNames)
+                    and self.playerCardNames[: len(playerCards)] != playerCards
+                ):
                     self.removePlayerCards()
                 self.addPlayerCards(playerCards)
-            
+
+            # Show the first card when dealerCardHidden changes
             if self.dealerCardHidden != dealerCardHidden and len(dealerCards) > 0:
                 self.dealerCardHidden = dealerCardHidden
                 self.addDealerCards(dealerCards, firstCardHidden=dealerCardHidden)
-                
+
             if dealerCards != self.dealerCardNames:
-                if len(dealerCards) <= len(self.dealerCardNames) and self.dealerCardNames[:len(dealerCards)] != dealerCards:
+                # Remove all cards if needed to fully replace dealer cards
+                if (
+                    len(dealerCards) <= len(self.dealerCardNames)
+                    and self.dealerCardNames[: len(dealerCards)] != dealerCards
+                ):
                     self.removeDealerCards()
+                # Add all cards
                 self.addDealerCards(dealerCards, firstCardHidden=self.dealerCardHidden)
-            
             self.blit(dt)
-            
+
+        # Add player cards that have not been allocated instances yet
         def addPlayerCards(self, cards: list[str]):
-            
             for i, c in enumerate(cards):
                 card = None
                 initialLen = len(self.playerCardNames)
                 if i + 1 > initialLen:
-                    card = UI.Card((0, 0), (0, 0), img='back_red', name=c, hidden=True, ui=self.ui)
+                    # If the card is new, make it hidden and move it from the shoe, then flip it
+                    card = UI.Card(
+                        (0, 0), (0, 0), img="back_red", name=c, hidden=True, ui=self.ui
+                    )
                     self.addPlayerCard(card)
                 else:
                     card = self.playerCards[i]
-                
+
+                # Update the cards' positions appropriately
                 totalLen = self.playerCardsLength()
                 for j, card in enumerate(self.playerCards):
                     if j + 1 > initialLen:
                         card.setPosition((self.ui.s(390), self.ui.s(10)))
                     card.setTarget(self.playerPositions[totalLen - 1][j])
-                
+
+        # Add dealer cards that have not been allocated instances yet
         def addDealerCards(self, cards: list[str], firstCardHidden=False):
             if firstCardHidden:
                 self.firstCardHidden = True
-                
+
             excludeFirstCard = False
             for i, c in enumerate(cards):
                 card = None
                 initialLen = len(self.dealerCardNames)
                 if i + 1 > initialLen:
-                    card = UI.Card((0, 0), (0, 0), name=c, img='back_red', hidden=True, ui=self.ui)
+                    card = UI.Card(
+                        (0, 0), (0, 0), name=c, img="back_red", hidden=True, ui=self.ui
+                    )
                     if i == 0 and firstCardHidden:
                         card.dealerCard = True
                     self.addDealerCard(card)
@@ -800,13 +971,16 @@ class UI:
                     card = self.dealerCards[i]
                     if i == 0 and self.firstCardHidden and not firstCardHidden:
                         self.firstCardHidden = False
-                        card.setTarget((self.ui.width / 2 - self.ui.s(120), self.ui.s(70)))
+                        card.setTarget(
+                            (self.ui.width / 2 - self.ui.s(120), self.ui.s(70))
+                        )
                         card.speed = 300
-                        game.status = 'dealerCardAnimation'
+                        game.status = "dealerCardAnimation"
                         excludeFirstCard = True
-                
+
                 self.setDealerPositions(initialLen, excludeFirstCard)
-                
+
+        # Calculate and set dealer card positions
         def setDealerPositions(self, initialLen, excludeFirstCard):
             totalLen = self.dealerCardsLength()
             for j, card in enumerate(self.dealerCards):
@@ -815,106 +989,123 @@ class UI:
                 if j + 1 > initialLen:
                     card.setPosition((self.ui.s(390), self.ui.s(10)))
                 card.setTarget(self.dealerPositions[totalLen - 1][j])
-            
+
         def addPlayerCard(self, card: Card):
             self.playerCards.append(card)
             self.playerCardNames.append(card.name)
+
         def addDealerCard(self, card: Card, append=True):
             self.dealerCards.append(card)
             if append:
                 self.dealerCardNames.append(card.name)
+
         def removeDealerCards(self):
             self.dealerCards = []
             self.dealerCardNames = []
+
         def removePlayerCards(self):
             self.playerCards = []
             self.playerCardNames = []
+
         def removeCards(self):
             self.removeDealerCards()
             self.removePlayerCards()
             self.dealerCardNames = []
             self.playerCardNames = []
+
         def playerCardsLength(self):
             return len(self.playerCardNames)
+
         def dealerCardsLength(self):
             return len(self.dealerCardNames)
-        
+
         def blit(self, dt):
             for card in self.dealerCards + self.playerCards:
                 card.update(dt)
                 card.blit()
-           
+
     class Shoe:
         def __init__(self, position: tuple, length: int, ui):
             self.position = position
             self.len = length
             self.cards = [
                 UI.Card(
-                    position=(position[0], position[1]-i*5), 
-                    target=(position[0], position[1]-i*5), 
-                    name='back_red', img='back_red', ui=ui
-                ) 
+                    position=(position[0], position[1] - i * 5),
+                    target=(position[0], position[1] - i * 5),
+                    name="back_red",
+                    img="back_red",
+                    ui=ui,
+                )
                 for i in range(self.len)
             ]
-        
+
         def setLen(self, len: int):
             self.len = len
 
         def blit(self):
             for card in self.cards:
                 card.blit()
-        
+
     class Button:
         def __init__(self, buttonType, position, ui):
             # Adjust the UI width of the button based on image size
             self.buttonType = buttonType
             self.width = 0
             self.ui = ui
-            with Image.open(f'assets/sprites/buttons/{buttonType}.png') as img:
+            with Image.open(f"assets/sprites/buttons/{buttonType}.png") as img:
                 self.width = img.width / img.height * 55
-            self.button = pygame.image.load(f'assets/sprites/buttons/{buttonType}.png').convert_alpha()
-            self.button = pygame.transform.smoothscale(self.button, (self.ui.s(self.width), self.ui.s(55)))
+            self.button = pygame.image.load(
+                f"assets/sprites/buttons/{buttonType}.png"
+            ).convert_alpha()
+            self.button = pygame.transform.smoothscale(
+                self.button, (self.ui.s(self.width), self.ui.s(55))
+            )
             self.rect = self.button.get_rect(topleft=position)
-        
+
         def blit(self):
             self.ui.screen.blit(self.button, self.rect)
-        
+
     # Multiply the value 1-500 to the calculated scale
     def s(self, val: int):
-        return int(round(val * self.scale))
-    
+        return round(val * self.scale)
+
     # Render the UI wrapper function in the following order of layers:
     # buttons < texts < cards < betting chips < chips
     def render(self, dt):
         self.screen.blit(self.background, (0, 0))
-        if self.game.status != 'stats':
+        if self.game.status != "stats":
             self.shoe.blit()
 
-        if self.game.status in {'playerTurn', 'hitAnimation'}:
+        if self.game.status in {"playerTurn", "hitAnimation"}:
             self.hitButton.blit()
             self.standButton.blit()
-            
-        if self.game.status == 'stats':
+
+        if self.game.status == "stats":
             self.screen.blit(self.statsIcon, self.statsIconRect)
             self.backButton.blit()
             self.chart.blit()
 
-        
-        if self.game.status in {'waiting'}:
+        if self.game.status in {"waiting"}:
             self.startButton.blit()
-        
-        if self.game.status in {'waiting'}:
-             self.statsButton.blit()
+        if self.game.status in {"waiting"}:
+            self.statsButton.blit()
 
         self.texts.render()
-        if self.game.status != 'stats': 
-            self.cards.update(dt, self.game.dealerHand.cards, self.game.playerHand.cards, self.game.dealerHand.firstCardHidden)
-        
+
+        if self.game.status != "stats":
+            self.cards.update(
+                dt,
+                self.game.dealerHand.cards,
+                self.game.playerHand.cards,
+                self.game.dealerHand.firstCardHidden,
+            )
+
         self.bettingChips.update(dt)
-        if self.game.status != 'stats': 
+        if self.game.status != "stats":
             self.chips.update(dt)
-        
+
         pygame.display.flip()
+
 
 game = Game()
 game.run()
