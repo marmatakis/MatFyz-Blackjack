@@ -25,7 +25,7 @@ cardValues = {
     '8': 8,
     '9': 9,
     '10': 10,
-    # 'K': 10,
+    'K': 10,
     'Q': 10,
     'J': 10,
     'A': -1,
@@ -489,7 +489,7 @@ class Texts:
 
         if game.status not in {'stats', 'betting', 'waiting',
             'bettingChipsAnimation', 'moveToDealerAnimation',
-            'moveToPlayerAnimation','finishAnimation',
+            'moveToPlayerAnimation','finishAnimation', 'disgardAnimation'
         } and game.nextStatus not in {'moveToPlayerAnimation'}:
             playerHandTotal = self.calcTotal(game.ui.cards.playerCards)
             dealerHandTotal = self.calcTotal(game.ui.cards.dealerCards)
@@ -911,8 +911,8 @@ class UI:
                 return
             game.status = 'disgardAnimation'
             for card in self.dealerCards + self.playerCards:
-                card.setTarget((self.ui.s(680), self.ui.s(120)))
-                card.speed = 450
+                card.setTarget((self.ui.s(780), self.ui.s(200)))
+                card.speed = 400
         
         # Update both dealer and player cards to actual cards and render them on screen
         def update(self, dt, dealerCards, playerCards, dealerCardHidden):
