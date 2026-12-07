@@ -226,19 +226,11 @@ class Game:
                         game.ui.chart = UI.Chart(
                             json.load(open('stats.json', 'r')), ui=game.ui
                         )
-                        self.ui.background = pygame.image.load('assets/sprites/table.jpg').convert()
-                        self.ui.background = pygame.transform.smoothscale(
-                            self.ui.background, (self.ui.width, self.ui.height)
-                        )
                     elif (
                         self.status == 'stats'
                         and self.ui.backRect != None
                         and self.ui.backRect.collidepoint(event.pos)
                     ):
-                        self.ui.background = pygame.image.load('assets/sprites/table.png').convert()
-                        self.ui.background = pygame.transform.smoothscale(
-                            self.ui.background, (self.ui.width, self.ui.height)
-                        )
                         game.status = 'waiting'
 
                     if ((self.status in {'waiting'} and self.ui.startRect != None and self.ui.startRect.collidepoint(event.pos)) 
@@ -551,12 +543,16 @@ class UI:
         self.width = round(self.base_width * self.scale)
         self.height = round(self.base_height * self.scale)
         self.screen = pygame.display.set_mode((self.width, self.height))
-        self.background = pygame.image.load('assets/sprites/table.png').convert()
+        self.background = pygame.image.load('assets/sprites/table.jpg').convert()
         self.background = pygame.transform.smoothscale(
             self.background, (self.width, self.height)
         )
+        self.tableLogo = pygame.image.load('assets/sprites/logoWide.png')
+        self.tableLogo = pygame.transform.smoothscale(
+            self.tableLogo, (self.s(200), self.s(46))
+        )
         self.fonts = Texts.Fonts(self)
-        # TODO - implement same system for Sprites, not only Texts
+
         self.texts = Texts([], screen=self.screen, ui=self)
         self.hitRect = None
         self.standRect = None
@@ -1078,6 +1074,8 @@ class UI:
     # buttons < texts < cards < betting chips < chips
     def render(self, dt):
         self.screen.blit(self.background, (0, 0))
+        self.screen.blit(self.tableLogo, (50, 50))
+        
         if self.game.status != 'stats':
             self.shoe.blit()
 

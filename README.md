@@ -1,9 +1,10 @@
-# <img src="./assets/sprites/chips/red.png" alt="table" width="23"> <img src="./assets/sprites/cards/DA.png" alt="table" width="20"> MatFyz Blackjack
+# <img src="./assets/sprites/cards.png" alt="table" width="60px"> MatFyz Blackjack
 ![Last Commit](https://img.shields.io/github/last-commit/marmatakis/MatFyz-Blackjack?style=flat-square)
 ![Repo Size](https://img.shields.io/github/repo-size/marmatakis/MatFyz-Blackjack?style=flat-square)
 ![Top Language](https://img.shields.io/github/languages/top/marmatakis/MatFyz-Blackjack?style=flat-square)
 ![License](https://img.shields.io/github/license/marmatakis/MatFyz-Blackjack?style=flat-square)
 
+<img src="./assets/sprites/logo.png" alt="table" style="border-radius: 10px" width="250">
 
 <img src="./assets/screenshots/screenshot.png" alt="table" style="border-radius: 10px" width="400">
 <br>
@@ -18,10 +19,6 @@
 <img src="./assets/sprites/cards/HK.png" width="50"><img src="./assets/sprites/cards/HQ.png" width="50"><img src="./assets/sprites/cards/HJ.png" width="50"><img src="./assets/sprites/cards/HA.png" width="50"><img src="./assets/sprites/cards/H2.png" width="50"><img src="./assets/sprites/cards/H3.png" width="50"><img src="./assets/sprites/cards/H4.png" width="50"><img src="./assets/sprites/cards/H5.png" width="50"><img src="./assets/sprites/cards/H6.png" width="50"><img src="./assets/sprites/cards/H7.png" width="50"><img src="./assets/sprites/cards/H8.png" width="50"><img src="./assets/sprites/cards/H9.png" width="50"><img src="./assets/sprites/cards/H10.png" width="50">
 
 <img src="./assets/sprites/chips/green.png" width="50"><img src="./assets/sprites/chips/blue.png" width="50"><img src="./assets/sprites/chips/yellow.png" width="50"><img src="./assets/sprites/chips/red.png" width="50">
-## Project description:
-**A Pygame implementation of the classic card game Blackjack**
-
-The project features a 2D GUI built with Pygame and styled with custom-made cards and table assets. The main screen displays the dealer’s hand at the top, the player’s hand and active bet at the bottom, as well as the multi-deck shoe on the top right. Interactive features include clickable chips for betting, action buttons for hitting and standing (which also react to keyboard presses), basic card moving and flipping animations, sound effects, and a button to view a Matplotlib balance history graph.
 
 ## Libraries Used
 ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
