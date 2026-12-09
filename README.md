@@ -6,7 +6,8 @@
 
 <img src="./assets/sprites/logo.png" alt="table" style="border-radius: 10px" width="250">
 
-<img src="./assets/screenshots/screenshot.png" alt="table" style="border-radius: 10px" width="400">
+<img src="./assets/screenshots/screenshot.png" alt="table" style="border-radius: 10px" width="400">   <img src="./assets/screenshots/stats.png" alt="table" style="border-radius: 10px" width="400">
+
 <br>
 <!-- <br> -->
 <!-- <img src="./assets/sprites/cards/SJ.png" width="150">

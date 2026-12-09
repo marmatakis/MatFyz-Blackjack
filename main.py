@@ -120,7 +120,7 @@ class Shoe:
 # it is a bit awkward how UI is at the end and game is at the very top
 class Game:
     def __init__(self):
-        self.status = 'waiting'  # influences what can currently be executed
+        self.status = 'start'  # influences what can currently be executed
         self.nextStatus = 'playerTurn'  # the status after some animation
         self.lastRoundStatus = 'START ROUND'  # text shown after round has ended
         self.shoe = Shoe(6)  # a 6 deck shoe, but can be arbitrary
@@ -128,6 +128,7 @@ class Game:
         self.playerHand = Hand(cards=[])
         self.handBet = 10
         self.timer = 0  # for specific delays of X seconds between events
+        self.hitTimeout = 0 # timeout to prevent hit spam, breaks the game
         
         stats = json.load(open('stats.json', 'r'))
         self.balance = stats[len(stats)-1]
@@ -142,7 +143,12 @@ class Game:
     # This function exists to accomodate pressing 'H' on the keyboard
     # One key press accounts for 3 different actions we have buttons for
     def handleHit(self):
-        if self.status == 'waiting':
+        if self.hitTimeout + 0.5 > time.time():
+            return
+        if self.status == 'start':
+            self.status = 'waiting'
+            self.startRound()
+        elif self.status == 'waiting':
             self.startRound()
         elif self.status == 'playerTurn':
             self.hit()
@@ -164,7 +170,6 @@ class Game:
 
             if self.status == 'dealAnimation' and self.timer + 1.5 < time.time():
                 self.dealerHand.addCard(self.shoe.dealCard())
-                self.status = 'playerTurn'
                 self.stand()
             
             if self.status == 'moveToPlayerAnimation':
@@ -185,9 +190,11 @@ class Game:
             if self.status == 'hitAnimation' and self.timer + 0.5 < time.time():
                 newCard = self.shoe.dealCard()
                 self.playerHand.addCard(newCard)
-                self.status = 'playerTurn'
                 if self.playerHand.total > 21:
                     self.checkGameStatus()
+                self.status = 'playerTurn'
+                self.hitTimeout = time.time()
+                
 
             if self.status == 'finishAnimation' and self.timer + 2 < time.time():
                 self.status = 'waiting'
@@ -233,7 +240,7 @@ class Game:
                     ):
                         game.status = 'waiting'
 
-                    if ((self.status in {'waiting'} and self.ui.startRect != None and self.ui.startRect.collidepoint(event.pos)) 
+                    if ((self.status in {'waiting', 'start'} and self.ui.startRect != None and self.ui.startRect.collidepoint(event.pos)) 
                     or (self.status == 'playerTurn' and self.ui.hitRect != None and self.ui.hitRect.collidepoint(event.pos))):
                         self.handleHit()
                         continue
@@ -301,12 +308,10 @@ class Game:
         self.playerHand = Hand([self.shoe.dealCard(), self.shoe.dealCard()])
 
     def hit(self):
-        assert self.status == 'playerTurn'
         self.status = 'hitAnimation'
         self.timer = time.time()
 
     def stand(self):
-        assert self.status == 'playerTurn'
         self.status = 'dealerTurn'
         if self.dealerHand.firstCardHidden:
             self.dealerHand.revealCard()
@@ -481,7 +486,7 @@ class Texts:
 
         if game.status not in {'stats', 'betting', 'waiting',
             'bettingChipsAnimation', 'moveToDealerAnimation',
-            'moveToPlayerAnimation','finishAnimation', 'disgardAnimation'
+            'moveToPlayerAnimation','finishAnimation', 'disgardAnimation', 'start'
         } and game.nextStatus not in {'moveToPlayerAnimation'}:
             playerHandTotal = self.calcTotal(game.ui.cards.playerCards)
             dealerHandTotal = self.calcTotal(game.ui.cards.dealerCards)
@@ -516,13 +521,14 @@ class Texts:
                 self.ui.s(245),
             ))
 
-        newTexts.append(Texts.Text(
-            f'{game.balance}$',
-            self.ui.fonts.fontSemiBold,
-            (237, 218, 53),
-            self.ui.s(60),
-            self.ui.s(460),
-        ))
+        if game.status not in {'start'}:
+            newTexts.append(Texts.Text(
+                f'{game.balance}$',
+                self.ui.fonts.fontSemiBold,
+                (237, 218, 53),
+                self.ui.s(60),
+                self.ui.s(460),
+            ))
 
         for text in newTexts:
             self.screen.blit(text.textObj, text.textSurface)
@@ -547,10 +553,12 @@ class UI:
         self.background = pygame.transform.smoothscale(
             self.background, (self.width, self.height)
         )
-        self.tableLogo = pygame.image.load('assets/sprites/logoWide.png')
-        self.tableLogo = pygame.transform.smoothscale(
-            self.tableLogo, (self.s(200), self.s(46))
+        
+        self.gameLogo = pygame.image.load('assets/sprites/logo.png')
+        self.gameLogo = pygame.transform.smoothscale(
+            self.gameLogo, (self.s(250), self.s(250))
         )
+        
         self.fonts = Texts.Fonts(self)
 
         self.texts = Texts([], screen=self.screen, ui=self)
@@ -608,7 +616,7 @@ class UI:
             self.statsIcon, (self.s(35), self.s(35))
         )
         self.statsIconRect = self.statsIcon.get_rect(
-            topleft=(self.width / 2 - self.s(57), 65)
+            topleft=(self.width / 2 - self.s(57), self.s(50))
         )
 
         self.standButton = UI.Button(
@@ -628,10 +636,13 @@ class UI:
 
             matplotlib.use('Agg')
             unbounded = font_manager.FontProperties(
-                fname='assets/fonts/Unbounded-Medium.ttf', size=14
+                fname='assets/fonts/Unbounded-Medium.ttf', size=self.ui.s(12)
             )
 
-            fig, axis = plt.subplots(figsize=(5.5, 4), dpi=100)
+            dpi = 100
+            fig, axis = plt.subplots(
+                figsize=(self.ui.s(430) / dpi, self.ui.s(330) / dpi), dpi=dpi
+            )
             fig.patch.set_alpha(0.0)
             axis.patch.set_alpha(0.0)
 
@@ -649,7 +660,7 @@ class UI:
                 xPlot,
                 yPlot,
                 color='#3aa7ca',
-                linewidth=3.5,
+                linewidth=3.5 * self.ui.scale,
                 solid_capstyle='round',
                 solid_joinstyle='round',
             )
@@ -1074,7 +1085,9 @@ class UI:
     # buttons < texts < cards < betting chips < chips
     def render(self, dt):
         self.screen.blit(self.background, (0, 0))
-        self.screen.blit(self.tableLogo, (50, 50))
+        
+        if self.game.status == 'start':
+            self.screen.blit(self.gameLogo, (self.s(125), self.s(125)))
         
         if self.game.status != 'stats':
             self.shoe.blit()
@@ -1088,7 +1101,7 @@ class UI:
             self.backButton.blit()
             self.chart.blit()
 
-        if self.game.status in {'waiting'}:
+        if self.game.status in {'waiting', 'start'}:
             self.startButton.blit()
         if self.game.status in {'waiting'}:
             self.statsButton.blit()
