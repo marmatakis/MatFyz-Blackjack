@@ -153,6 +153,10 @@ class Game:
         elif self.status == 'playerTurn':
             self.hit()
         elif self.status == 'betting':
+            if self.ui.chips.chip == None:
+                # Set the bet to the previous bet amount if chip is None
+                self.ui.chips.setChip(self.ui.bettingChips.handChips[chips.index(self.handBet)])
+                self.handBet = self.handBet
             self.confirmBet()
 
     def handleStand(self):
@@ -257,7 +261,8 @@ class Game:
                         for chip in self.ui.bettingChips.handChips:
                             if not chip.rect.collidepoint(event.pos):
                                 continue
-                            self.ui.chips.setChip(chip)
+                            if chip.val != self.handBet or self.lastRoundStatus != 'TIE!':
+                                self.ui.chips.setChip(chip)
                             self.handBet = chip.val
                             self.handleHit()
 
@@ -295,6 +300,8 @@ class Game:
 
     # confirms the bet
     def confirmBet(self):
+        if self.handBet > self.balance:
+            self.balance = 1000
         self.playerTurn()
         self.ui.bettingChips.hideChips('playerTurn')
 
@@ -918,8 +925,12 @@ class UI:
                 return
             game.status = 'disgardAnimation'
             for card in self.dealerCards + self.playerCards:
-                card.setTarget((self.ui.s(780), self.ui.s(200)))
-                card.speed = 400
+                card.speed = 450
+            
+            for card in self.playerCards:
+                card.setTarget((self.ui.s(800), self.ui.s(275)))
+            for card in self.dealerCards:
+                card.setTarget((self.ui.s(-300), self.ui.s(70)))
         
         # Update both dealer and player cards to actual cards and render them on screen
         def update(self, dt, dealerCards, playerCards, dealerCardHidden):
@@ -1089,7 +1100,7 @@ class UI:
         if self.game.status == 'start':
             self.screen.blit(self.gameLogo, (self.s(125), self.s(125)))
         
-        if self.game.status != 'stats':
+        if self.game.status not in {'stats', 'start'}:
             self.shoe.blit()
 
         if self.game.status in {'playerTurn', 'hitAnimation'}:
