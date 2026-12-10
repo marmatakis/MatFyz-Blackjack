@@ -1115,23 +1115,43 @@ class UI:
                 card.blit()
 
     class Button:
-        def __init__(self, buttonType, position, ui):
-            # Adjust the UI width of the button based on image size
+        def __init__(self, buttonType, position, ui, hoverDelay=0, fadeSpeed=0.15):
             self.buttonType = buttonType
-            self.width = 0
             self.ui = ui
-            with Image.open(f'assets/sprites/buttons/{buttonType}.png') as img:
-                self.width = img.width / img.height * 55
-            self.button = pygame.image.load(
+            
+            raw = pygame.image.load(
                 f'assets/sprites/buttons/{buttonType}.png'
             ).convert_alpha()
+            
+            self.width = raw.get_width() / raw.get_height() * 55
             self.button = pygame.transform.smoothscale(
-                self.button, (self.ui.s(self.width), self.ui.s(55))
+                raw, (self.ui.s(self.width), self.ui.s(55))
             )
+            self.hoverButton = self.button.copy()
+            # Pre-render the brighter version of the button & set settings
+            self.hoverButton.fill((12, 12, 12), special_flags=pygame.BLEND_RGB_ADD)
             self.rect = self.button.get_rect(topleft=position)
+            self.hoverDelay = hoverDelay
+            self.fadeSpeed = fadeSpeed
+            self.hoverStartTime = None
+            self.hoverProgress = 0.0
 
         def blit(self):
+            now = pygame.time.get_ticks()
+            isHovering = self.rect.collidepoint(pygame.mouse.get_pos())
+            # Handle the button's hover fading with transparency and brightness
+            if isHovering:
+                if self.hoverStartTime is None:
+                    self.hoverStartTime = now
+                if now - self.hoverStartTime >= self.hoverDelay:
+                    self.hoverProgress = min(1.0, self.hoverProgress + self.fadeSpeed)
+            else:
+                self.hoverStartTime = None
+                self.hoverProgress = max(0.0, self.hoverProgress - self.fadeSpeed)
             self.ui.screen.blit(self.button, self.rect)
+            if self.hoverProgress > 0:
+                self.hoverButton.set_alpha(int(255 * self.hoverProgress))
+                self.ui.screen.blit(self.hoverButton, self.rect)
 
     # Multiply the value 1-500 to the calculated scale
     def s(self, val: int):
