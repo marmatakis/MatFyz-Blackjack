@@ -9,7 +9,7 @@ import matplotlib.backends.backend_agg as agg
 import matplotlib.pyplot as plt
 import numpy as np
 import pygame
-from matplotlib import font_manager, ticker
+from matplotlib import font_manager
 from PIL import Image
 from scipy.interpolate import make_interp_spline
 
@@ -134,6 +134,7 @@ class Game:
         self.balance = stats[len(stats)-1]
 
         pygame.init()
+        self.sounds = Sounds()
         self.setWindowSettings()
         self.ui = UI(game=self)
         # amounts displayed to the player (without flipped cards)
@@ -171,6 +172,9 @@ class Game:
                 self.clock.tick(120) / 1000.0, 0.05
             )  # Set the clock Dt for animations
             # print(f'FPS {self.clock.get_fps():.1f}')
+        
+            if self.status == 'tieDelay' and self.timer + 1.5 < time.time():
+                self.finishRound('tie')
 
             if self.status == 'dealAnimation' and self.timer + 1.5 < time.time():
                 self.dealerHand.addCard(self.shoe.dealCard())
@@ -295,7 +299,8 @@ class Game:
     # start the betting
     def startRound(self):
         assert self.status == 'waiting'
-        self.ui.cards.disgard()
+        game.status = 'betting'
+        self.ui.bettingChips.moveToDeck('betting')
         
 
     # confirms the bet
@@ -358,6 +363,7 @@ class Game:
             case 'tie':
                 self.lastRoundStatus = 'TIE!'
                 self.addToBalance(bet)
+                
             case 'loss':
                 self.lastRoundStatus = f'LOSS :(  -{bet}$'
                 self.status = 'moveToDealer'
@@ -379,14 +385,15 @@ class Game:
             return True
         # currently this causes a bug where the game just stops doing anything
         if playerTotal != self.playerHand.total or dealerTotal != self.dealerHand.total:
-            return True
+            return 
 
         # TODO - this logic is yandere dev type, definitely needs a rewrite
         if playerTotal == 21 and dealerTotal != 21 and len(self.playerHand.cards) == 2:
             self.finishRound('blackjack')
             return False
         if playerTotal == dealerTotal:
-            self.finishRound('tie')
+            self.status = 'tieDelay'
+            self.timer = time.time()
             return False
         if playerTotal > 21:
             self.finishRound('loss')
@@ -403,6 +410,38 @@ class Game:
             self.finishRound('loss')
             return False
 
+
+class Sounds:
+    def __init__(self):
+        pygame.mixer.init()
+        self.dealSound = pygame.mixer.Sound('assets/sounds/deal.mp3')
+        self.flipSound = pygame.mixer.Sound('assets/sounds/flip.mp3')
+        self.flipSound.set_volume(0.8)
+        self.chipSound = pygame.mixer.Sound('assets/sounds/chip.mp3')
+        self.chipSound.set_volume(0.5)
+        self.music = pygame.mixer.Sound('assets/sounds/music.mp3')
+        self.music.set_volume(0.1)
+        # self.music.play()
+        
+        self.victorySound = pygame.mixer.Sound('assets/sounds/victory.mp3')
+        self.lossSound = pygame.mixer.Sound('assets/sounds/loss.mp3')
+    
+    def deal(self):
+        if self.dealSound.get_num_channels() > 0:
+            return
+        self.dealSound.play()
+    def flip(self):
+        if self.flipSound.get_num_channels() > 0:
+            return
+        self.flipSound.play()
+    def chip(self):
+        if self.chipSound.get_num_channels() > 0:
+            return
+        self.chipSound.play()
+    def victory(self):
+        self.victorySound.play()
+    def loss(self):
+        self.lossSound.play()
 
 class Texts:
     class Fonts:
@@ -723,11 +762,15 @@ class UI:
             self.rect.topleft = self.position
             if self.position == self.target:
                 self.isMoving = False
+                # if self.position == self.ui.chips.position:
+                    # game.sounds.chip()
                 if game.status == 'moveToDealerAnimation':
                     game.status = 'finishAnimation'
                     self.ui.chips.chip = None
                 if (game.status == 'moveToPlayerAnimation' and self not in self.ui.bettingChips.handChips):
+                    # game.sounds.chip()
                     game.status = 'finishAnimation'
+                    
                     self.ui.bettingChips.hideChips('finishAnimation')
                     self.ui.chips.chip = None
 
@@ -739,7 +782,7 @@ class UI:
         def setTarget(self, target):
             self.target = pygame.math.Vector2(target)
             self.isMoving = self.position != self.target
-
+            
         def setPosition(self, position):
             self.position = pygame.math.Vector2(position)
             self.rect.topleft = self.position
@@ -749,7 +792,7 @@ class UI:
             self.ui.screen.blit(self.obj, self.rect)
 
     class Chips:
-        def __init__(self, ui, handChips=[]):
+        def __init__(self, ui, handChips=[]):  # noqa: B006
             self.ui = ui
             self.handChips = handChips
             self.chip = None
@@ -771,6 +814,7 @@ class UI:
 
         def moveToPlayer(self):
             self.ui.bettingChips.moveToDeck('moveToPlayerAnimation')
+            game.sounds.victory()
             # game.status = 'moveToPlayerAnimation'
 
         def moveToHand(self):
@@ -841,18 +885,18 @@ class UI:
             self.position = self.position.move_towards(self.target, self.speed * dt)
             if self.position == self.target:
                 if game.status == 'dealerCardAnimation':
+                    print(1)
                     self.setImg(self.name)
                     self.dealerCard = False
                     game.status = 'dealerCardAnimation2'
                     self.setTarget(self.ui.cards.dealerPositions[1][0])
                     return
                 if game.status == 'dealerCardAnimation2':
+                    game.sounds.flip()
                     game.status = 'playerTurn'
                     game.stand()
-                if game.status == 'disgardAnimation':
-                    game.status = 'betting'
-                    self.ui.bettingChips.moveToDeck('betting')
                 if self.hidden and not self.dealerCard:
+                    game.sounds.flip()
                     self.setImg(self.name)
                     self.hidden = False
                     self.speed = 200
@@ -869,6 +913,7 @@ class UI:
         def setTarget(self, target):
             self.target = pygame.math.Vector2(target)
             self.isMoving = self.position != self.target
+            game.sounds.deal()
 
         def setPosition(self, position):
             self.position = pygame.math.Vector2(position)
@@ -879,7 +924,7 @@ class UI:
 
     class Cards:
         def __init__(
-            self, ui, playerCards: list[Card] = [], dealerCards: list[Card] = []
+            self, ui, playerCards: list[Card] = [], dealerCards: list[Card] = []  # noqa: B006
         ):
             self.playerCards = []
             self.dealerCards = []
