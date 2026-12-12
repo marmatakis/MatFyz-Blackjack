@@ -1,0 +1,48 @@
+name: Build macOS App
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pygame pyinstaller pillow
+
+      - name: Build macOS .app bundle
+        run: |
+          pyinstaller --windowed \
+            --name="MatFyz Blackjack" \
+            --add-data "assets:assets" \
+            --icon="assets/sprites/icon.png" \
+            main.py
+
+      - name: Package into .dmg installer
+        run: |
+          mkdir -p dmg_staging
+          cp -R "dist/MatFyz Blackjack.app" dmg_staging/
+          ln -s /Applications dmg_staging/Applications
+          hdiutil create -volname "MatFyz Blackjack" \
+            -srcfolder dmg_staging \
+            -ov -format UDZO \
+            "MatFyz Blackjack.dmg"
+
+      - name: Upload .dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MatFyz-Blackjack-macOS
+          path: "MatFyz Blackjack.dmg"
