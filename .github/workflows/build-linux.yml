@@ -1,0 +1,42 @@
+name: Build Linux App
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pygame pyinstaller
+
+      - name: Build Linux bundle
+        run: |
+          pyinstaller --windowed \
+            --name="MatFyz Blackjack" \
+            --add-data "assets:assets" \
+            main.py
+
+      - name: Package as .tar.gz
+        run: |
+          cd dist
+          tar -czvf "../MatFyz-Blackjack-Linux.tar.gz" "MatFyz Blackjack"
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MatFyz-Blackjack-Linux
+          path: "MatFyz-Blackjack-Linux.tar.gz"
