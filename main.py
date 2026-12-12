@@ -1,5 +1,6 @@
 import ctypes
 import json
+import os
 import random
 import sys
 import time
@@ -10,7 +11,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pygame
 from matplotlib import font_manager
-from PIL import Image
 from scipy.interpolate import make_interp_spline
 
 # Suits, card values and chip amounts in global variables for reference and iteration
@@ -32,6 +32,28 @@ cardValues = {
 }
 chips = [10, 20, 50, 100]
 
+
+def resourcePath(relative_path):
+  """For bundled read-only assets (images, audio, fonts)."""
+  try:
+    base_path = sys._MEIPASS
+  except Exception:
+    base_path = os.path.abspath('.')
+  return os.path.join(base_path, relative_path)
+
+
+def getSavePath(filename):
+  appData = os.getenv('APPDATA') or os.path.expanduser('~')
+  saveDir = os.path.join(appData, 'YourGameName') 
+  os.makedirs(saveDir, exist_ok=True)
+  return os.path.join(saveDir, filename)
+
+def loadStats():
+  saveFile = getSavePath('stats.json')
+  if os.path.exists(saveFile):
+    with open(saveFile, 'r') as r:
+      return json.load(r)
+  return []
 
 class Card:
     def __init__(self, name: str):
@@ -122,7 +144,7 @@ class Game:
     def __init__(self):
         self.status = 'start'  # influences what can currently be executed
         self.nextStatus = 'playerTurn'  # the status after some animation
-        self.lastRoundStatus = 'START ROUND'  # text shown after round has ended
+        self.lastRoundStatus = 'SELECT YOUR BET'  # text shown after round has ended
         self.shoe = Shoe(6)  # a 6 deck shoe, but can be arbitrary
         self.dealerHand = Hand(cards=[])
         self.playerHand = Hand(cards=[])
@@ -130,8 +152,8 @@ class Game:
         self.timer = 0  # for specific delays of X seconds between events
         self.hitTimeout = 0 # timeout to prevent hit spam, breaks the game
         
-        stats = json.load(open('stats.json', 'r'))
-        self.balance = stats[len(stats)-1]
+        stats = loadStats()
+        self.balance = stats[-1] if stats else 100
 
         pygame.init()
         self.sounds = Sounds()
@@ -146,23 +168,32 @@ class Game:
     def handleHit(self):
         if self.hitTimeout + 0.5 > time.time():
             return
+        
         if self.status == 'start':
-            self.status = 'waiting'
-            self.startRound()
+            self.ui.startButton.flash()
+            self.status = 'startButtonAnimation'
+            self.timer = time.time()
         elif self.status == 'waiting':
-            self.startRound()
+            self.ui.startButton.flash()
+            self.status = 'newRoundButtonAnimation'
+            self.timer = time.time()
+  
         elif self.status == 'playerTurn':
             self.hit()
+            self.ui.hitButton.flash()
         elif self.status == 'betting':
-            if self.ui.chips.chip == None:
-                # Set the bet to the previous bet amount if chip is None
+            # Set the bet to the previous bet amount if chip is None
+            if self.ui.chips.chip is None:
                 self.ui.chips.setChip(self.ui.bettingChips.handChips[chips.index(self.handBet)])
-                self.handBet = self.handBet
+            self.dealerHand = Hand(cards=[])
+            self.playerHand = Hand(cards=[])
             self.confirmBet()
 
     def handleStand(self):
         if self.status == 'playerTurn':
-            self.stand()
+            self.status = 'standButtonAnimation'
+            self.ui.standButton.flash()
+            self.timer = time.time()
 
     def run(self):
         self.clock = pygame.time.Clock()
@@ -172,12 +203,26 @@ class Game:
                 self.clock.tick(120) / 1000.0, 0.05
             )  # Set the clock Dt for animations
             # print(f'FPS {self.clock.get_fps():.1f}')
-        
+
+            if self.status == 'standButtonAnimation' and self.timer + 0.3 < time.time():
+                self.status = 'playerTurn'
+                self.stand()
+
+            
+            if self.status == 'startButtonAnimation' and self.timer + 0.3 < time.time():
+                self.status = 'waiting'
+                self.startRound()
+            
+            if self.status == 'newRoundButtonAnimation' and self.timer + 0.3 < time.time():
+                self.status = 'waiting'
+                self.startRound()
+            
             if self.status == 'tieDelay' and self.timer + 1.5 < time.time():
                 self.finishRound('tie')
 
             if self.status == 'dealAnimation' and self.timer + 1.5 < time.time():
                 self.dealerHand.addCard(self.shoe.dealCard())
+                self.status = 'waiting'
                 self.stand()
             
             if self.status == 'moveToPlayerAnimation':
@@ -204,7 +249,7 @@ class Game:
                 self.hitTimeout = time.time()
                 
 
-            if self.status == 'finishAnimation' and self.timer + 2 < time.time():
+            if self.status == 'finishAnimation' and self.timer + 1 < time.time():
                 self.status = 'waiting'
 
             # Automatically stand on 21 or more once cards are revealed
@@ -239,7 +284,7 @@ class Game:
                     ):
                         game.status = 'stats'
                         game.ui.chart = UI.Chart(
-                            json.load(open('stats.json', 'r')), ui=game.ui
+                            loadStats(), ui=game.ui
                         )
                     elif (
                         self.status == 'stats'
@@ -269,14 +314,14 @@ class Game:
                                 self.ui.chips.setChip(chip)
                             self.handBet = chip.val
                             self.handleHit()
-
+                            
             self.ui.render(dt=dt)
         self.quit()
 
     # Basic window settings and dpi scaling so window is about same size on any display
     def setWindowSettings(self):
         pygame.display.set_caption('MatFyz Blackjack')
-        pygame.display.set_icon(pygame.image.load('assets/sprites/chips/red.png'))
+        pygame.display.set_icon(pygame.image.load(resourcePath('assets/sprites/icon.png')))
 
         if sys.platform == 'win32':
             myappid = 'marmatakis.matfyzblackjack.0.0'
@@ -301,6 +346,8 @@ class Game:
         assert self.status == 'waiting'
         game.status = 'betting'
         self.ui.bettingChips.moveToDeck('betting')
+        for i, chip in enumerate(self.ui.bettingChips.handChips):
+            chip.hoverEnabled = True
         
 
     # confirms the bet
@@ -311,7 +358,7 @@ class Game:
         self.ui.bettingChips.hideChips('playerTurn')
 
     def playerTurn(self):
-        assert self.status == 'betting'
+        self.status = 'betting'
         self.balance -= self.handBet
         self.dealerHand = Hand(
             [self.shoe.dealCard(), self.shoe.dealCard()], firstCardHidden=True
@@ -336,13 +383,17 @@ class Game:
             self.checkGameStatus()
 
     def recordBalance(self):
+        saveFile = getSavePath('stats.json')
         stats = []
-        with open('stats.json', 'r') as r:
-            stats = json.load(r)
+
+        if os.path.exists(saveFile):
+            with open(saveFile, 'r') as r:
+                stats = json.load(r)
+
         stats.append(self.balance)
 
-        with open('stats.json', 'w') as w:
-            json.dump(stats, w)
+        with open(saveFile, 'w') as w:
+            json.dump(stats, w, indent=2)
 
     def payoutWinnings(self, bet: int, condition: str):
         self.status = 'payout'
@@ -414,17 +465,17 @@ class Game:
 class Sounds:
     def __init__(self):
         pygame.mixer.init()
-        self.dealSound = pygame.mixer.Sound('assets/sounds/deal.mp3')
-        self.flipSound = pygame.mixer.Sound('assets/sounds/flip.mp3')
+        self.dealSound = pygame.mixer.Sound(resourcePath('assets/sounds/deal.mp3'))
+        self.flipSound = pygame.mixer.Sound(resourcePath('assets/sounds/flip.mp3'))
         self.flipSound.set_volume(0.8)
-        self.chipSound = pygame.mixer.Sound('assets/sounds/chip.mp3')
+        self.chipSound = pygame.mixer.Sound(resourcePath('assets/sounds/chip.mp3'))
         self.chipSound.set_volume(0.5)
-        self.music = pygame.mixer.Sound('assets/sounds/music.mp3')
+        self.music = pygame.mixer.Sound(resourcePath('assets/sounds/music.mp3'))
         self.music.set_volume(0.1)
-        # self.music.play()
+        self.music.play()
         
-        self.victorySound = pygame.mixer.Sound('assets/sounds/victory.mp3')
-        self.lossSound = pygame.mixer.Sound('assets/sounds/loss.mp3')
+        self.victorySound = pygame.mixer.Sound(resourcePath('assets/sounds/victory.mp3'))
+        self.lossSound = pygame.mixer.Sound(resourcePath('assets/sounds/loss.mp3'))
     
     def deal(self):
         if self.dealSound.get_num_channels() > 0:
@@ -446,9 +497,9 @@ class Sounds:
 class Texts:
     class Fonts:
         def __init__(self, ui):
-            self.fontRegular = pygame.font.Font('assets/fonts/Unbounded-Regular.ttf', ui.s(16))
-            self.fontSemiBold = pygame.font.Font('assets/fonts/Unbounded-SemiBold.ttf', ui.s(23))
-            self.fontBold = pygame.font.Font('assets/fonts/Unbounded-Bold.ttf', ui.s(28))
+            self.fontRegular = pygame.font.Font(resourcePath('assets/fonts/Unbounded-Regular.ttf'), ui.s(16))
+            self.fontSemiBold = pygame.font.Font(resourcePath('assets/fonts/Unbounded-SemiBold.ttf'), ui.s(23))
+            self.fontBold = pygame.font.Font(resourcePath('assets/fonts/Unbounded-Bold.ttf'), ui.s(28))
 
     class Text:
         def __init__(
@@ -497,6 +548,7 @@ class Texts:
         newTexts = self.texts.copy()
 
         # this is a mess, but what can we do about it?
+        # Handles individual scenarios of showing specific texts
         if game.status == 'stats':
             newTexts.append(Texts.Text(
                 'STATS',
@@ -517,7 +569,7 @@ class Texts:
         if game.status != 'stats' and (
             game.status
             in {'moveToDealerAnimation', 'waiting',
-                'finishAnimation', 'moveToPlayerAnimation'}
+                'finishAnimation', 'moveToPlayerAnimation', 'newRoundButtonAnimation'}
             or game.nextStatus in {'moveToPlayerAnimation', 'finishAnimation'}
         ):
             newTexts.append(
@@ -532,7 +584,7 @@ class Texts:
 
         if game.status not in {'stats', 'betting', 'waiting',
             'bettingChipsAnimation', 'moveToDealerAnimation',
-            'moveToPlayerAnimation','finishAnimation', 'disgardAnimation', 'start'
+            'moveToPlayerAnimation','finishAnimation', 'disgardAnimation', 'start', 'newRoundButtonAnimation', 'startButtonAnimation', 'chipMoveAnimation'
         } and game.nextStatus not in {'moveToPlayerAnimation'}:
             playerHandTotal = self.calcTotal(game.ui.cards.playerCards)
             dealerHandTotal = self.calcTotal(game.ui.cards.dealerCards)
@@ -567,14 +619,14 @@ class Texts:
                 self.ui.s(245),
             ))
 
-        if game.status not in {'start'}:
-            newTexts.append(Texts.Text(
-                f'{game.balance}$',
-                self.ui.fonts.fontSemiBold,
-                (237, 218, 53),
-                self.ui.s(60),
-                self.ui.s(460),
-            ))
+
+        newTexts.append(Texts.Text(
+            f'{game.balance}$',
+            self.ui.fonts.fontSemiBold,
+            (237, 218, 53),
+            self.ui.s(60),
+            self.ui.s(460),
+        ))
 
         for text in newTexts:
             self.screen.blit(text.textObj, text.textSurface)
@@ -595,14 +647,14 @@ class UI:
         self.width = round(self.base_width * self.scale)
         self.height = round(self.base_height * self.scale)
         self.screen = pygame.display.set_mode((self.width, self.height))
-        self.background = pygame.image.load('assets/sprites/table.jpg').convert()
+        self.background = pygame.image.load(resourcePath('assets/sprites/table.jpg')).convert()
         self.background = pygame.transform.smoothscale(
             self.background, (self.width, self.height)
         )
         
-        self.gameLogo = pygame.image.load('assets/sprites/logo.png')
+        self.gameLogo = pygame.image.load(resourcePath('assets/sprites/logo.png'))
         self.gameLogo = pygame.transform.smoothscale(
-            self.gameLogo, (self.s(250), self.s(250))
+            self.gameLogo, (self.s(300), self.s(300))
         )
         
         self.fonts = Texts.Fonts(self)
@@ -621,24 +673,28 @@ class UI:
             position=(self.s(115), self.s(560)),
             target=(self.s(115), self.s(560)),
             ui=self,
+            hoverEnabled=True
         )
         chip20 = self.Chip(
             val=20,
             position=(self.s(185), self.s(560)),
             target=(self.s(185), self.s(560)),
             ui=self,
+            hoverEnabled=True
         )
         chip50 = self.Chip(
             val=50,
             position=(self.s(255), self.s(560)),
             target=(self.s(255), self.s(560)),
             ui=self,
+            hoverEnabled=True
         )
         chip100 = self.Chip(
             val=100,
             position=(self.s(325), self.s(560)),
             target=(self.s(325), self.s(560)),
             ui=self,
+            hoverEnabled=True
         )
 
         self.bettingChips = UI.Chips(
@@ -657,7 +713,7 @@ class UI:
         self.statsRect = self.statsButton.rect
         self.backButton = UI.Button('back', (self.s(390), self.s(432)), ui=self)
         self.backRect = self.backButton.rect
-        self.statsIcon = pygame.image.load('assets/sprites/stats.png').convert_alpha()
+        self.statsIcon = pygame.image.load(resourcePath('assets/sprites/stats.png')).convert_alpha()
         self.statsIcon = pygame.transform.smoothscale(
             self.statsIcon, (self.s(35), self.s(35))
         )
@@ -682,7 +738,7 @@ class UI:
 
             matplotlib.use('Agg')
             unbounded = font_manager.FontProperties(
-                fname='assets/fonts/Unbounded-Medium.ttf', size=self.ui.s(12)
+                fname=resourcePath('assets/fonts/Unbounded-Medium.ttf'), size=self.ui.s(12)
             )
 
             dpi = 100
@@ -738,7 +794,7 @@ class UI:
             self.ui.screen.blit(self.surface, (self.ui.s(35), self.ui.s(100)))
 
     class Chip:
-        def __init__(self, val: int, position: tuple, target: tuple, ui):
+        def __init__(self, val: int, position: tuple, target: tuple, ui, hoverEnabled=False, hoverDelay=0, fadeSpeed=0.15):
             vals = {10: 'green', 20: 'blue', 50: 'yellow', 100: 'red'}
             self.position = pygame.math.Vector2(position)
             self.target = pygame.math.Vector2(target)
@@ -749,10 +805,35 @@ class UI:
             self.ui = ui
             self.val = val
             self.obj = pygame.image.load(
-                f'assets/sprites/chips/{vals[val]}.png'
+                resourcePath(f'assets/sprites/chips/{vals[val]}.png')
             ).convert_alpha()
             self.obj = pygame.transform.smoothscale(self.obj, (ui.s(70), ui.s(70)))
             self.rect = self.obj.get_rect(topleft=self.position)
+            
+            self.hoverChip = self.obj.copy()
+            self.hoverEnabled = hoverEnabled
+            # Pre-render the brighter version of the chip & set settings
+            self.hoverChip.fill((20, 20, 20), special_flags=pygame.BLEND_RGB_ADD)
+            self.hoverDelay = hoverDelay
+            self.fadeSpeed = fadeSpeed
+            self.hoverStartTime = None
+            self.hoverProgress = 0.0
+
+        def blit(self):
+            now = pygame.time.get_ticks()
+            isHovering = self.rect.collidepoint(pygame.mouse.get_pos())
+            if isHovering and self.hoverEnabled:
+                if self.hoverStartTime is None:
+                    self.hoverStartTime = now
+                if now - self.hoverStartTime >= self.hoverDelay:
+                    self.hoverProgress = min(1.0, self.hoverProgress + self.fadeSpeed)
+            else:
+                self.hoverStartTime = None
+                self.hoverProgress = max(0.0, self.hoverProgress - self.fadeSpeed)
+            self.ui.screen.blit(self.obj, self.rect)
+            if self.hoverProgress > 0:
+                self.hoverChip.set_alpha(int(255 * self.hoverProgress))
+                self.ui.screen.blit(self.hoverChip, self.rect)
 
         def update(self, dt):
             if not self.isMoving:
@@ -764,6 +845,10 @@ class UI:
                 self.isMoving = False
                 # if self.position == self.ui.chips.position:
                     # game.sounds.chip()
+    
+                if game.status == 'chipMoveAnimation':
+                    game.status = 'betting'
+                    
                 if game.status == 'moveToDealerAnimation':
                     game.status = 'finishAnimation'
                     self.ui.chips.chip = None
@@ -787,9 +872,7 @@ class UI:
             self.position = pygame.math.Vector2(position)
             self.rect.topleft = self.position
             self.isMoving = self.position != self.target
-
-        def blit(self):
-            self.ui.screen.blit(self.obj, self.rect)
+            
 
     class Chips:
         def __init__(self, ui, handChips=[]):  # noqa: B006
@@ -804,6 +887,7 @@ class UI:
             self.chipHiddenPositions = [
                 (self.ui.s(115 + i * 70), self.ui.s(560)) for i in range(4)
             ]
+            
 
         def moveToDealer(self):
             if self.chip is None:
@@ -814,16 +898,14 @@ class UI:
 
         def moveToPlayer(self):
             self.ui.bettingChips.moveToDeck('moveToPlayerAnimation')
+            for i, chip in enumerate(self.ui.bettingChips.handChips):
+                chip.hoverEnabled = False
             game.sounds.victory()
             # game.status = 'moveToPlayerAnimation'
 
-        def moveToHand(self):
-            if self.chip is None:
-                return
-            self.chip.setPosition(self.position)
-            self.chip.setTarget(self.position)
-
         def setChip(self, chip):
+            game.status = 'chipMoveAnimation'
+            game.confirmBet()
             if self.chip is not None:
                 self.animChip = self.chip
                 self.animChip.setTarget(
@@ -870,7 +952,7 @@ class UI:
             self.speed = 700
 
             self.obj = pygame.image.load(
-                f'assets/sprites/cards/{img}.png'
+                resourcePath(f'assets/sprites/cards/{img}.png')
             ).convert_alpha()
             self.obj = pygame.transform.smoothscale(self.obj, (ui.s(90), ui.s(120)))
             self.img = img
@@ -885,7 +967,6 @@ class UI:
             self.position = self.position.move_towards(self.target, self.speed * dt)
             if self.position == self.target:
                 if game.status == 'dealerCardAnimation':
-                    print(1)
                     self.setImg(self.name)
                     self.dealerCard = False
                     game.status = 'dealerCardAnimation2'
@@ -904,7 +985,7 @@ class UI:
 
         def setImg(self, name):
             self.obj = pygame.image.load(
-                f'assets/sprites/cards/{name}.png'
+                resourcePath(f'assets/sprites/cards/{name}.png')
             ).convert_alpha()
             self.obj = pygame.transform.smoothscale(
                 self.obj, (self.ui.s(90), self.ui.s(120))
@@ -962,20 +1043,6 @@ class UI:
                 ]
                 for x in range(8)
             ]
-            
-        def disgard(self):
-            if len(self.dealerCards + self.playerCards) == 0:
-                game.status = 'betting'
-                self.ui.bettingChips.moveToDeck('betting')
-                return
-            game.status = 'disgardAnimation'
-            for card in self.dealerCards + self.playerCards:
-                card.speed = 450
-            
-            for card in self.playerCards:
-                card.setTarget((self.ui.s(800), self.ui.s(275)))
-            for card in self.dealerCards:
-                card.setTarget((self.ui.s(-300), self.ui.s(70)))
         
         # Update both dealer and player cards to actual cards and render them on screen
         def update(self, dt, dealerCards, playerCards, dealerCardHidden):
@@ -984,7 +1051,7 @@ class UI:
                 if (
                     len(playerCards) <= len(self.playerCardNames)
                     and self.playerCardNames[: len(playerCards)] != playerCards
-                ):
+                ) or playerCards == []:
                     self.removePlayerCards()
                 self.addPlayerCards(playerCards)
 
@@ -998,7 +1065,7 @@ class UI:
                 if (
                     len(dealerCards) <= len(self.dealerCardNames)
                     and self.dealerCardNames[: len(dealerCards)] != dealerCards
-                ):
+                ) or dealerCards == []:
                     self.removeDealerCards()
                 # Add all cards
                 self.addDealerCards(dealerCards, firstCardHidden=self.dealerCardHidden)
@@ -1120,7 +1187,7 @@ class UI:
             self.ui = ui
             
             raw = pygame.image.load(
-                f'assets/sprites/buttons/{buttonType}.png'
+                resourcePath(f'assets/sprites/buttons/{buttonType}.png')
             ).convert_alpha()
             
             self.width = raw.get_width() / raw.get_height() * 55
@@ -1135,19 +1202,25 @@ class UI:
             self.fadeSpeed = fadeSpeed
             self.hoverStartTime = None
             self.hoverProgress = 0.0
+            self.flashUntil = 0
+
+        def flash(self, duration=300):
+            self.flashUntil = pygame.time.get_ticks() + duration
 
         def blit(self):
             now = pygame.time.get_ticks()
             isHovering = self.rect.collidepoint(pygame.mouse.get_pos())
-            # Handle the button's hover fading with transparency and brightness
-            if isHovering:
+            isTriggered = now < self.flashUntil
+            # Determine whether it'ss supposed to render chip or brighter chip and how bright
+            if isHovering or isTriggered:
                 if self.hoverStartTime is None:
                     self.hoverStartTime = now
-                if now - self.hoverStartTime >= self.hoverDelay:
+                if isTriggered or (now - self.hoverStartTime >= self.hoverDelay):
                     self.hoverProgress = min(1.0, self.hoverProgress + self.fadeSpeed)
             else:
                 self.hoverStartTime = None
                 self.hoverProgress = max(0.0, self.hoverProgress - self.fadeSpeed)
+
             self.ui.screen.blit(self.button, self.rect)
             if self.hoverProgress > 0:
                 self.hoverButton.set_alpha(int(255 * self.hoverProgress))
@@ -1162,13 +1235,13 @@ class UI:
     def render(self, dt):
         self.screen.blit(self.background, (0, 0))
         
-        if self.game.status == 'start':
-            self.screen.blit(self.gameLogo, (self.s(125), self.s(125)))
+        if self.game.status in {'start', 'startButtonAnimation'}:
+            self.screen.blit(self.gameLogo, (self.s(100), self.s(100)))
         
-        if self.game.status not in {'stats', 'start'}:
+        if self.game.status not in {'stats'}:
             self.shoe.blit()
 
-        if self.game.status in {'playerTurn', 'hitAnimation'}:
+        if self.game.status in {'playerTurn', 'hitAnimation', 'standButtonAnimation'}:
             self.hitButton.blit()
             self.standButton.blit()
 
@@ -1177,9 +1250,9 @@ class UI:
             self.backButton.blit()
             self.chart.blit()
 
-        if self.game.status in {'waiting', 'start'}:
+        if self.game.status in {'waiting', 'start', 'newRoundButtonAnimation', 'startButtonAnimation'}:
             self.startButton.blit()
-        if self.game.status in {'waiting'}:
+        if self.game.status in {'waiting', 'newRoundButtonAnimation'}:
             self.statsButton.blit()
 
         self.texts.render()
