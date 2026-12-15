@@ -70,6 +70,7 @@ The game uses a type of **Model-View architecture** paired with a slight overlap
     - /sounds - *music and sounds*
     - /fonts - *fonts used in the interface*
     - /screenshots - *deprecated, used for README images*
+- **test_blackjack.py** - *contains the unit tests with pytest to test game functionality*
 - /.github/workflows - *contains 2 workflows for build files for GitHub actions*
 ---
 ### View (interface) classes:
@@ -121,9 +122,24 @@ The game uses a type of **Model-View architecture** paired with a slight overlap
     - finishRound() - finishes the round
     - recordBalance() - saves the balances to the save json file
 
+---
+### Game tests:
 
+The source code features the following 3 tests:
+- **testGameFps()** - tests the game's FPS through a period of 30s, you must play the game for more accurate results
+- **testHitSpam()** - tests the game repeatedly spamming the main action (same as pressing ```H``` on the keyboard repeatedly) tp test whether the game will give extra cards or lose track of some
+- **testHandTotal()** - tests the basic rule of aces counting as 1 or 11 depending on the total
+
+
+You can find the tests in the **test_blackjack.py** file in the main directory. Start the tests by running the following in the directory:
+```
+pip install pytest
+pytest
+```
 
 ---
 This project is under an **MIT license** so anyone is welcome to modify the game to the way of their liking, though credit is appreciated.
 
 © Nikitas Marmatakis, 2026 @ Faculty of Mathematics & Physics, Charles University in Prague, Czech Republic.
+
+**Contact**: marmatakis@outlook.com
