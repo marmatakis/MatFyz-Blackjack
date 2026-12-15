@@ -56,13 +56,13 @@ python main.py
 ![NumPy](https://img.shields.io/badge/NumPy-013243?style=flat-square&logo=numpy&logoColor=white)
 ![SciPy](https://img.shields.io/badge/SciPy-8CAAE6?style=flat-square&logo=scipy&logoColor=white)
 
-
+The game uses a type of **Model-View architecture** paired with a slight overlap using turn states, animation & delay states and a non-blocking timestamp. The Model cannot really 100% in theory work without the View, however it can be trivially modified to be independent. For a **terminal version of the game**, see [Commit 617f719](https://github.com/marmatakis/MatFyz-Blackjack/commit/617f719d5918a7c3f06846d4b34ae9a27929aa29) (~300 lines of code compared to current ~1300).
 
 
 ### File architecture:
 - **main.py** - the main file
 - **~/MatFyz-BlackJack/stats.json** - storage of the statistics data & bankroll
-- /assets
+- **/assets**
     - /sprites - *all sprites displayed in the interface*
         - /buttons - *images of buttons*
         - /cards - *images of cards*
@@ -71,6 +71,85 @@ python main.py
     - /fonts - *fonts used in the interface*
     - /screenshots - *deprecated, used for README images*
 - /.github/workflows - *contains 2 workflows for build files for GitHub actions*
+---
+### OOP Classes & main functions structure:
+
+- **Card** - card representation in memory
+- **Hand** - a hand containing multiple **Card**s
+    - setTotal() - calculate the value of all cards with aces rule
+    - addCard() - add a card to the hand
+    - revealCard() - reveal the dealer hidden card
+- **Deck** - a collection of all possible **Card**s (52)
+- **Shoe** - virtual shoe consisting of multiple **Deck**s
+    - dealCard() - remove 1st card from the Shoe and return it
+    - shuffle() - shuffles the shoe
+- **Game** - the Model of the Model-View
+    - **run()** - the main game loop, handles events like key presses or turn states
+    - **checkGameStatus()** - constantly checks for finish condition
+    - payoutWinnings() - pays the player out in case he/she wins
+    - handleHit() - determines what action to execute on main action (e.g. hitting, placing bet, starting new round)
+    - playerTurn() - starts the player's turn and deals cards
+    - finishRound() - finishes the round
+    - recordBalance() - saves the balances to the save json file
+- **Sounds** - handles and stores sounds
+    - **deal()**, **flip()*, **victory()** and others - plays the corresponding sound
+- **Texts** - stores texts in the UI
+    - **Fonts** - stores different fonts
+    - **Text** - one singular text
+    - calcTotal() - calculates the visible total vs the real total (dealer hidden card)
+- **UI** - all things visual
+    - **Chip** - the visual representation of a betting amount (chips don't exist in the Model, purely visual)
+        - update() - update chip's position & render it on screen
+        - setTarget() - set chip's position target for animation
+    - **Chips** - multiple **Chip**s
+        - **moveToDeck()** - move the betting chips on screen for betting
+        - **hideChips()** - move betting chips off screen
+        - moveToDealer() - lose the chip you bet to the dealer
+        - moveToPlayer() - move won chip to the player
+        - **setChip()** - set the current chip on the table to a new one with animation
+    - **Card** - visual representation of a card
+        - setTarget() - set card's position target for animation
+        - setImg() - update the card's image (for flipping card)
+    - **Cards** - a collection of **Card**s
+        - *playerPositions* & *dealerPositions* - a collection of pre-calculated positions of cards that slowly move left
+        - **update()** - *magically* adds extra cards without creating new **Card** instances or removes all if needed
+        - **addPlayerCards()** and **addDealerCards()** - add cards that have not been allocated instances to the shoe
+    - **Shoe** - visual representation of the shoe at the top right, though no function - just 5 cards for visual appeal
+    - **Button** - button image class with click events & hover effects on key press
+        - flash() - change the button's brightness temporarily for effect
+    - Chart - the matplotlib graph with its endless settings
+    - **render**() - the main render function of the UI in the game that triggers each class's render function based on specific status conditions
+
+**Snippet of the render() function:**
+```py
+    def render(self, dt):
+        if self.game.status in {'start', 'startButtonAnimation'}:
+            self.screen.blit(self.gameLogo, (self.s(100), self.s(100)))
+        if self.game.status not in {'stats'}:
+            self.shoe.blit()
+        if self.game.status in {'playerTurn', 'hitAnimation', 'standButtonAnimation'}:
+            self.hitButton.blit()
+            self.standButton.blit()
+        if self.game.status == 'stats':
+            self.screen.blit(self.statsIcon, self.statsIconRect)
+            self.backButton.blit()
+            self.chart.blit()
+        if self.game.status in {'waiting', 'start', 'newRoundButtonAnimation', 'startButtonAnimation'}:
+            self.startButton.blit()
+        if self.game.status in {'waiting', 'newRoundButtonAnimation'}:
+            self.statsButton.blit()
+        self.texts.render()
+        if self.game.status != 'stats':
+            self.cards.update(
+                dt,
+                self.game.dealerHand.cards,
+                self.game.playerHand.cards,
+                self.game.dealerHand.firstCardHidden,
+            )
+        self.bettingChips.update(dt)
+        if self.game.status != 'stats':
+            self.chips.update(dt)
+```
 
 ---
 This project is under an **MIT license** so anyone is welcome to modify the game to the way of their liking, though credit is appreciated.

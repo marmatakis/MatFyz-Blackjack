@@ -1260,7 +1260,7 @@ class UI:
             self.flashUntil = 0
 
         def flash(self, duration=300):
-            """Change the button's brithness for a duration (hover effect)"""
+            """Change the button's brigthness for a duration (hover effect)"""
             self.flashUntil = pygame.time.get_ticks() + duration
 
         def blit(self):
