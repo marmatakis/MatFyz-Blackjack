@@ -24,7 +24,7 @@ The **Jack**, **Queen** and **King** cards are portraits of 3 lecturers at the f
 
 ## User Documentation
 
-**The goal of the game** is to get as close but not over 21 total in your cards. You can get one extra card **(hit)** or choose not to **(stand)**. If you go over 21, you lose the round. Cards 2-10 count as face value, while cards J, Q and K count as 10. Aces count as either 1 or 11, depending on whether or not counting as 11 overflows the 21 limit. The dealer has the same options except the dealer's **1st card is hidden** and only revealed after the player has chosen to stand. **The dealer must always hit on 16 or lower and stand on 17 or higher**. *If the dealer busts or your total is higher than the dealer's, you win the round and double your bet.*
+**The goal of the game** is to get as close but not over 21 total in your cards. You can get one extra card **(hit)** or choose not to **(stand)**. If you go over 21, you lose the round. Cards 2-10 count as face value, while cards J, Q and K count as 10. Aces count as either 1 or 11, depending on whether or not counting as 11 overflows the 21 limit. The dealer has the same options except the dealer's **1st card is hidden** and only revealed after the player has chosen to stand. **The dealer must always hit on 16 or lower and stand on 17 or higher**. *If the dealer busts or your total is higher than the dealer's, you win the round and recieve double your bet.*
 
 You can control the game by either following the on-screen buttons or pressing the following hotkeys:
 
@@ -72,8 +72,37 @@ The game uses a type of **Model-View architecture** paired with a slight overlap
     - /screenshots - *deprecated, used for README images*
 - /.github/workflows - *contains 2 workflows for build files for GitHub actions*
 ---
-### OOP Classes & main functions structure:
-
+### View (interface) classes:
+- <img src="./assets/sprites/table.jpg" width="20"> **UI** - all things visual
+    - <img src="./assets/sprites/chips/green.png" width="20"> **Chip** - the visual representation of a betting amount (chips don't exist in the Model, purely visual)
+        - update() - update chip's position & render it on screen
+        - setTarget() - set chip's position target for animation
+    - <img src="./assets/sprites/chips/yellow.png" width="20"><img src="./assets/sprites/chips/blue.png" width="20"><img src="./assets/sprites/chips/green.png" width="20"><img src="./assets/sprites/chips/red.png" width="20"> **Chips** - multiple **Chip**s
+        - **moveToDeck()** - move the betting chips on screen for betting
+        - **hideChips()** - move betting chips off screen
+        - moveToDealer() - lose the chip you bet to the dealer
+        - moveToPlayer() - move won chip to the player
+        - **setChip()** - set the current chip on the table to a new one with animation
+    - <img src="./assets/sprites/cards/CK.png" width="15"> **Card** - visual representation of a card
+        - setTarget() - set card's position target for animation
+        - setImg() - update the card's image (for flipping card)
+    - <img src="./assets/sprites/cards/CK.png" width="15"> <img src="./assets/sprites/cards/DQ.png" width="15"> **Cards** - a collection of **Card**s
+        - *playerPositions* & *dealerPositions* - a collection of pre-calculated positions of cards that slowly move left
+        - **update()** - *magically* adds extra cards without creating new **Card** instances or removes all if needed
+        - **addPlayerCards()** and **addDealerCards()** - add cards that have not been allocated instances to the shoe
+    - <img src="./assets/sprites/cards/back_red.png" width="15"> **Shoe** - visual representation of the shoe at the top right, though no function - just 5 cards for visual appeal
+    - <img src="./assets/sprites/buttons/stats.png" width="40"> **Button** - button image class with click events & hover effects on key press
+        - flash() - change the button's brightness temporarily for effect
+    - <img src="./assets/sprites/stats.png" width="15"> Chart - the matplotlib graph with its endless settings
+    - **render**() - the main render function of the UI in the game that triggers each class's render function based on specific status conditions
+- **Sounds** - handles and stores sounds
+    - **deal()**, **flip()**, **victory()** and others - plays the corresponding sound
+- **Texts** - stores texts in the UI
+    - **Fonts** - stores different fonts
+    - **Text** - one singular text
+    - calcTotal() - calculates the visible total vs the real total (dealer hidden card)
+---
+### Game logic classes:
 - **Card** - card representation in memory
 - **Hand** - a hand containing multiple **Card**s
     - setTotal() - calculate the value of all cards with aces rule
@@ -91,65 +120,10 @@ The game uses a type of **Model-View architecture** paired with a slight overlap
     - playerTurn() - starts the player's turn and deals cards
     - finishRound() - finishes the round
     - recordBalance() - saves the balances to the save json file
-- **Sounds** - handles and stores sounds
-    - **deal()**, **flip()*, **victory()** and others - plays the corresponding sound
-- **Texts** - stores texts in the UI
-    - **Fonts** - stores different fonts
-    - **Text** - one singular text
-    - calcTotal() - calculates the visible total vs the real total (dealer hidden card)
-- **UI** - all things visual
-    - **Chip** - the visual representation of a betting amount (chips don't exist in the Model, purely visual)
-        - update() - update chip's position & render it on screen
-        - setTarget() - set chip's position target for animation
-    - **Chips** - multiple **Chip**s
-        - **moveToDeck()** - move the betting chips on screen for betting
-        - **hideChips()** - move betting chips off screen
-        - moveToDealer() - lose the chip you bet to the dealer
-        - moveToPlayer() - move won chip to the player
-        - **setChip()** - set the current chip on the table to a new one with animation
-    - **Card** - visual representation of a card
-        - setTarget() - set card's position target for animation
-        - setImg() - update the card's image (for flipping card)
-    - **Cards** - a collection of **Card**s
-        - *playerPositions* & *dealerPositions* - a collection of pre-calculated positions of cards that slowly move left
-        - **update()** - *magically* adds extra cards without creating new **Card** instances or removes all if needed
-        - **addPlayerCards()** and **addDealerCards()** - add cards that have not been allocated instances to the shoe
-    - **Shoe** - visual representation of the shoe at the top right, though no function - just 5 cards for visual appeal
-    - **Button** - button image class with click events & hover effects on key press
-        - flash() - change the button's brightness temporarily for effect
-    - Chart - the matplotlib graph with its endless settings
-    - **render**() - the main render function of the UI in the game that triggers each class's render function based on specific status conditions
 
-**Snippet of the render() function:**
-```py
-    def render(self, dt):
-        if self.game.status in {'start', 'startButtonAnimation'}:
-            self.screen.blit(self.gameLogo, (self.s(100), self.s(100)))
-        if self.game.status not in {'stats'}:
-            self.shoe.blit()
-        if self.game.status in {'playerTurn', 'hitAnimation', 'standButtonAnimation'}:
-            self.hitButton.blit()
-            self.standButton.blit()
-        if self.game.status == 'stats':
-            self.screen.blit(self.statsIcon, self.statsIconRect)
-            self.backButton.blit()
-            self.chart.blit()
-        if self.game.status in {'waiting', 'start', 'newRoundButtonAnimation', 'startButtonAnimation'}:
-            self.startButton.blit()
-        if self.game.status in {'waiting', 'newRoundButtonAnimation'}:
-            self.statsButton.blit()
-        self.texts.render()
-        if self.game.status != 'stats':
-            self.cards.update(
-                dt,
-                self.game.dealerHand.cards,
-                self.game.playerHand.cards,
-                self.game.dealerHand.firstCardHidden,
-            )
-        self.bettingChips.update(dt)
-        if self.game.status != 'stats':
-            self.chips.update(dt)
-```
+
 
 ---
 This project is under an **MIT license** so anyone is welcome to modify the game to the way of their liking, though credit is appreciated.
+
+© Nikitas Marmatakis, 2026 @ Faculty of Mathematics & Physics, Charles University in Prague, Czech Republic.
