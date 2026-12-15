@@ -313,8 +313,8 @@ class Game:
                             if not chip.rect.collidepoint(event.pos):
                                 continue
                             if chip.val != self.handBet or self.lastRoundStatus != 'TIE!':
+                                self.handBet = chip.val
                                 self.ui.chips.setChip(chip)
-                            self.handBet = chip.val
                             self.handleHit()
                 # -- End of handling mouse click events
             self.ui.render(dt=dt)
@@ -353,6 +353,7 @@ class Game:
         
     def confirmBet(self):
         """Confirms the bet, start player turn and hide chips"""
+        print(self.handBet)
         if self.handBet > self.balance:
             self.balance = 1000
         self.playerTurn()
@@ -1327,5 +1328,6 @@ class UI:
 
         pygame.display.flip()
 
-game = Game()
-game.run()
+if __name__ == '__main__':
+    game = Game()
+    game.run()
